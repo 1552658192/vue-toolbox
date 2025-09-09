@@ -84,19 +84,6 @@
   import html2pdf from 'html2pdf.js';
   
   export default {
-    name: 'BankChangeTracker',
-    
-    // 工具配置元数据
-    toolConfig: {
-      id: 'bank-change-tracker',
-      name: '银行变更记录',
-      description: '解析酒店银行信息变更记录的Excel文件',
-      category: 'data',
-      icon: '🏦',
-      version: '1.0.0',
-      author: '工具箱团队',
-      tags: ['Excel', '银行', '变更记录', '解析']
-    },
   
     data() {
       return {

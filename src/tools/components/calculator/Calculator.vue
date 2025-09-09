@@ -24,18 +24,6 @@
   import { ref } from 'vue'
   
   export default {
-    name: 'Calculator',
-      // 工具配置元数据
-    toolConfig: {
-        id: 'calculator',
-        name: '计算器',
-        description: '功能完整的科学计算器',
-        category: 'math',
-        icon: '🧮',
-        version: '1.2.0',
-        author: '工具箱团队',
-        tags: ['数学', '计算', '科学']
-    },
     setup() {
       const displayValue = ref('')
       const buttons = [

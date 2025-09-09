@@ -64,20 +64,6 @@
   import * as XLSX from 'xlsx';
   
   export default {
-    name: 'CancellationParser',
-    
-    // 工具配置元数据
-    toolConfig: {
-      id: 'cancellation-parser',
-      name: '取消政策解析器',
-      description: '解析Excel中的酒店取消政策数据',
-      category: 'data',
-      icon: '📊',
-      version: '1.0.0',
-      author: '工具箱团队',
-      tags: ['Excel', '解析', '酒店', '取消政策']
-    },
-  
     setup() {
       return {
         // 配置也可以通过setup返回

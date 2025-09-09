@@ -83,32 +83,38 @@ export async function autoRegisterTools(app) {
     console.log('🔄 开始自动扫描工具...');
     
     // 使用 glob 导入所有工具组件
-    const toolModules = import.meta.glob('./*.vue', { eager: true });
+    const toolModules = import.meta.glob('./components/*/index.js', { eager: true });
+    
+    console.log('📂 找到的工具模块:', Object.keys(toolModules));
     
     let registeredCount = 0;
     
     for (const [path, module] of Object.entries(toolModules)) {
         try {
-            const toolComponent = module.default || module;
-            const fileName = path.split('/').pop().replace('.vue', '');
+            console.log(`🔍 处理模块: ${path}`, module);
             
-            // 从组件中提取配置
-            const toolConfig = extractToolConfig(toolComponent);
+            const toolComponent = module.default || module;
+            const toolConfig = module.toolConfig;
+            const folderName = path.split('/')[2]; // 从路径提取文件夹名
+            
+            console.log(`📋 工具配置 (${folderName}):`, toolConfig);
             
             if (!toolConfig) {
-                console.warn(`⚠️  ${fileName} 缺少工具配置，跳过注册`);
+                console.warn(`⚠️  ${folderName} 缺少工具配置，跳过注册`);
                 continue;
             }
             
-            // 设置默认ID（使用文件名）
+            // 设置默认ID（使用文件夹名）
             if (!toolConfig.id) {
-                toolConfig.id = fileName.toLowerCase();
+                toolConfig.id = folderName;
             }
             
             // 注册工具
             if (ToolRegistry.registerTool(toolConfig, toolComponent)) {
                 // 全局注册组件（可选）
-                app.component(toolComponent.name || `Tool${fileName}`, toolComponent);
+                if (app && toolComponent.name) {
+                    app.component(toolComponent.name || `Tool${folderName}`, toolComponent);
+                }
                 registeredCount++;
             }
             
@@ -118,35 +124,8 @@ export async function autoRegisterTools(app) {
     }
     
     console.log(`✅ 工具扫描完成，共注册 ${registeredCount} 个工具`);
+    console.log('📊 当前注册的工具:', ToolRegistry.getTools());
     return registeredCount;
-}
-
-// 从Vue组件中提取配置
-function extractToolConfig(component) {
-    // 方式1：从组件的toolConfig静态属性获取
-    if (component.toolConfig && typeof component.toolConfig === 'object') {
-        return { ...component.toolConfig };
-    }
-    
-    // 方式2：从setup函数的返回值获取
-    if (component.setup && typeof component.setup === 'function') {
-        try {
-            // 创建一个虚拟上下文来执行setup函数
-            const result = component.setup({}, {});
-            if (result && result.toolConfig) {
-                return { ...result.toolConfig };
-            }
-        } catch (error) {
-            console.warn('从setup函数提取配置失败:', error);
-        }
-    }
-    
-    // 方式3：从组件选项获取
-    if (component.toolConfig) {
-        return { ...component.toolConfig };
-    }
-    
-    return null;
 }
 
 // 导出工具注册表
