@@ -304,8 +304,13 @@ export default {
 
     // 计算哈希值
     const calculateHash = async (data, algorithm) => {
+      // 对于MD5，使用crypto-js库
+      if (algorithm === 'MD5') {
+        return await calculateMD5(data)
+      }
+      
+      // 其他算法使用Web Crypto API
       const algorithmMap = {
-        'MD5': 'MD5',
         'SHA-1': 'SHA-1',
         'SHA-256': 'SHA-256',
         'SHA-512': 'SHA-512'
@@ -315,31 +320,44 @@ export default {
       if (!hashAlgorithm) {
         throw new Error(`不支持的算法: ${algorithm}`)
       }
-
-      // 对于MD5，使用自定义实现
-      if (algorithm === 'MD5') {
-        return await calculateMD5(data)
-      }
       
-      // 其他算法使用Web Crypto API
       const hashBuffer = await crypto.subtle.digest(hashAlgorithm, data)
       return hashBuffer
     }
 
     // MD5实现
     const calculateMD5 = async (data) => {
-      // 简化的MD5实现，实际项目中建议使用成熟的库
-      const md5 = await import('crypto-js/md5')
-      const wordArray = md5.lib.WordArray.create(data)
-      const hash = md5.default(wordArray)
-      
-      // 转换为ArrayBuffer格式以保持一致性
-      const hex = hash.toString()
-      const bytes = new Uint8Array(hex.length / 2)
-      for (let i = 0; i < hex.length; i += 2) {
-        bytes[i / 2] = parseInt(hex.substr(i, 2), 16)
+      try {
+        const CryptoJS = await import('crypto-js')
+        
+        let hash
+        if (data instanceof ArrayBuffer) {
+          // 将ArrayBuffer转换为Uint8Array再处理
+          const bytes = new Uint8Array(data)
+          const wordArray = CryptoJS.lib.WordArray.create(Array.from(bytes))
+          hash = CryptoJS.MD5(wordArray)
+        } else if (data instanceof Uint8Array) {
+          // 处理Uint8Array（来自TextEncoder）
+          const wordArray = CryptoJS.lib.WordArray.create(Array.from(data))
+          hash = CryptoJS.MD5(wordArray)
+        } else if (typeof data === 'string') {
+          // 直接处理字符串
+          hash = CryptoJS.MD5(data)
+        } else {
+          throw new Error('不支持的数据类型: ' + typeof data)
+        }
+        
+        // 转换为ArrayBuffer格式以保持一致性
+        const hex = hash.toString(CryptoJS.enc.Hex)
+        const bytes = new Uint8Array(hex.length / 2)
+        for (let i = 0; i < hex.length; i += 2) {
+          bytes[i / 2] = parseInt(hex.substr(i, 2), 16)
+        }
+        return bytes.buffer
+      } catch (error) {
+        console.error('MD5计算失败:', error)
+        throw new Error('MD5计算失败: ' + error.message)
       }
-      return bytes.buffer
     }
 
     // 格式化哈希值

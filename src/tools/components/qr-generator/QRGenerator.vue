@@ -110,6 +110,9 @@
         </button>
       </div>
 
+      <!-- 隐藏的canvas用于生成二维码 -->
+      <canvas ref="qrCanvas" style="display: none;"></canvas>
+
       <!-- 生成结果 -->
       <div v-if="qrDataUrl" class="result-section">
         <div class="result-header">
@@ -125,7 +128,6 @@
         </div>
         
         <div class="qr-display">
-          <canvas ref="qrCanvas" style="display: none;"></canvas>
           <img :src="qrDataUrl" :alt="inputText" class="qr-image">
           <div class="qr-info">
             <p><strong>内容:</strong> {{ displayText }}</p>
