@@ -1,0 +1,1242 @@
+<template>
+  <div class="my-tools">
+    <!-- 后台管理系统风格的顶部导航栏 -->
+    <div class="admin-header">
+      <div class="header-content">
+        <div class="header-left">
+          <h1 class="page-title">
+            <span class="title-icon">🏠</span>
+            我的工具台
+          </h1>
+          <div class="breadcrumb">
+            <span class="breadcrumb-item">首页</span>
+            <span class="breadcrumb-separator">/</span>
+            <span class="breadcrumb-item active">工具管理</span>
+          </div>
+        </div>
+        <div class="header-right">
+          <div class="header-stats">
+            <span class="stats-item">
+              <span class="stats-label">已安装工具</span>
+              <span class="stats-value">{{ installedTools.length }}</span>
+            </span>
+          </div>
+          <div class="layout-settings">
+            <button 
+              @click="showLayoutSelector = !showLayoutSelector"
+              class="settings-btn"
+              title="布局设置"
+            >
+              <span>⚙️</span>
+            </button>
+            <div v-if="showLayoutSelector" class="layout-dropdown">
+              <LayoutSelector @click.stop />
+            </div>
+          </div>
+          <button @click="$router.push('/store')" class="primary-btn">
+            <span class="btn-icon">+</span>
+            <span>添加工具</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 工具栏区域 -->
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <div class="search-wrapper">
+          <div class="search-icon">🔍</div>
+          <input 
+            v-model="searchQuery" 
+            type="text" 
+            placeholder="搜索工具..."
+            class="search-input"
+          />
+        </div>
+      </div>
+      <div class="toolbar-right">
+        <div class="view-info">
+          共 {{ filteredTools.length }} 个工具
+        </div>
+      </div>
+    </div>
+
+    <!-- 主内容区域 -->
+    <div class="main-content">
+      <!-- 常用工具区域 -->
+      <div v-if="frequentlyUsedTools.length > 0" class="content-section">
+        <div class="section-header">
+          <h3 class="section-title">
+            <span class="section-icon">⚡</span>
+            常用工具
+          </h3>
+        </div>
+        <div 
+          :class="['tools-container', currentLayoutConfig.id]"
+          :style="{
+            'grid-template-columns': currentLayoutConfig.gridCols,
+            'gap': currentLayoutConfig.spacing
+          }"
+        >
+          <div 
+            v-for="(tool, index) in frequentlyUsedTools" 
+            :key="tool.id"
+            @click="selectTool(tool)"
+            :class="['tool-item', currentLayoutConfig.id + '-item', { active: selectedTool?.id === tool.id }]"
+            :style="{ 
+              '--delay': index * 0.1 + 's',
+              'padding': currentLayoutConfig.cardPadding
+            }"
+          >
+            <div class="tool-header">
+              <div class="tool-icon">{{ tool.icon }}</div>
+              <div class="usage-badge">{{ tool.usageCount }}次</div>
+            </div>
+            <div class="tool-info">
+              <h4 class="tool-name">{{ tool.name }}</h4>
+              <p v-if="currentLayoutConfig.showDescription" class="tool-desc">{{ tool.description }}</p>
+              <div v-if="currentLayoutConfig.showMeta" class="tool-meta">
+                <span class="category-tag">{{ getCategoryName(tool.category) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 所有工具区域 -->
+      <div class="content-section">
+        <div class="section-header">
+          <h3 class="section-title">
+            <span class="section-icon">🔧</span>
+            所有工具
+          </h3>
+        </div>
+        
+        <div v-if="filteredTools.length === 0" class="empty-state">
+          <div class="empty-icon">📭</div>
+          <h4>未找到工具</h4>
+          <p>试试搜索其他关键词，或者去添加新工具</p>
+          <button @click="$router.push('/store')" class="primary-btn">
+            添加工具
+          </button>
+        </div>
+        
+        <div 
+          v-else 
+          :class="['tools-container', currentLayoutConfig.id, { 'transitioning': isTransitioning }]"
+          :style="{
+            'grid-template-columns': currentLayoutConfig.gridCols,
+            'gap': currentLayoutConfig.spacing
+          }"
+        >
+          <div 
+            v-for="(tool, index) in filteredTools" 
+            :key="tool.id"
+            :class="[
+              'tool-item', 
+              currentLayoutConfig.id + '-item',
+              { active: selectedTool?.id === tool.id }
+            ]"
+            :style="{ 
+              '--delay': index * 0.1 + 's',
+              'padding': currentLayoutConfig.cardPadding
+            }"
+          >
+            <div class="tool-header">
+              <div class="tool-icon">{{ tool.icon }}</div>
+              <button @click.stop="uninstallTool(tool.id)" class="remove-btn" title="移除工具">
+                ×
+              </button>
+            </div>
+            <div class="tool-info">
+              <h4 class="tool-name">{{ tool.name }}</h4>
+              <p v-if="currentLayoutConfig.showDescription" class="tool-desc">{{ tool.description }}</p>
+              <div v-if="currentLayoutConfig.showMeta" class="tool-meta">
+                <span class="category-tag">{{ getCategoryName(tool.category) }}</span>
+                <span class="usage-count">{{ tool.usageCount || 0 }} 次</span>
+              </div>
+            </div>
+            <div class="tool-actions">
+              <button @click="selectTool(tool)" class="action-btn primary">
+                启动
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 工具详情弹窗 -->
+    <transition name="modal">
+      <div v-if="selectedTool" class="tool-modal">
+        <div class="modal-content">
+          <div class="modal-header">
+            <div class="modal-title">
+              <span class="modal-icon">{{ selectedTool.icon }}</span>
+              <h3>{{ selectedTool.name }}</h3>
+            </div>
+            <button @click="closeModal" class="close-btn">
+              ×
+            </button>
+          </div>
+          <div class="modal-body">
+            <component :is="selectedToolComponent" v-if="selectedToolComponent" />
+          </div>
+        </div>
+      </div>
+    </transition>
+  </div>
+</template>
+
+<script>
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useUserToolsStore } from '../stores/userTools.js'
+import { ToolRegistry } from '../tools/registry.js'
+import { useLayoutStore } from '../composables/useLayoutStore.js'
+import LayoutSelector from '../components/LayoutSelector.vue'
+
+export default {
+  name: 'MyTools',
+  components: {
+    LayoutSelector
+  },
+  setup() {
+    const userToolsStore = useUserToolsStore()
+    const layoutStore = useLayoutStore()
+    const searchQuery = ref('')
+    const selectedTool = ref(null)
+    const selectedToolComponent = ref(null)
+    const showLayoutSelector = ref(false)
+
+    // 计算属性
+    const installedTools = computed(() => userToolsStore.installedTools)
+    const frequentlyUsedTools = computed(() => userToolsStore.getFrequentlyUsedTools(4))
+    const currentLayoutConfig = computed(() => layoutStore.getCurrentLayoutConfig())
+    const isTransitioning = computed(() => layoutStore.isTransitioning.value)
+    
+    const filteredTools = computed(() => {
+      if (!searchQuery.value) return installedTools.value
+      
+      const query = searchQuery.value.toLowerCase()
+      return installedTools.value.filter(tool =>
+        tool.name.toLowerCase().includes(query) ||
+        tool.description.toLowerCase().includes(query) ||
+        tool.tags?.some(tag => tag.toLowerCase().includes(query))
+      )
+    })
+
+    // 方法
+    const selectTool = (tool) => {
+      selectedTool.value = tool
+      const registeredTool = ToolRegistry.getToolById(tool.id)
+      if (registeredTool) {
+        selectedToolComponent.value = registeredTool.component
+        userToolsStore.recordToolUsage(tool.id)
+      }
+    }
+
+    const closeModal = () => {
+      selectedTool.value = null
+      selectedToolComponent.value = null
+    }
+
+    const uninstallTool = (toolId) => {
+      if (confirm('确定要移除这个工具吗？')) {
+        userToolsStore.uninstallTool(toolId)
+      }
+    }
+
+    const getCategoryName = (category) => {
+      const categories = {
+        'math': '数学工具',
+        'finance': '财务工具',
+        'text': '文本工具',
+        'conversion': '转换工具',
+        'dev': '开发工具'
+      }
+      return categories[category] || category
+    }
+
+    // 键盘快捷键
+    const handleKeydown = (e) => {
+      if (e.key === 'Escape' && selectedTool.value) {
+        closeModal()
+      }
+      if (e.key === 'Escape' && showLayoutSelector.value) {
+        showLayoutSelector.value = false
+      }
+      if (e.ctrlKey && e.key === 'k') {
+        e.preventDefault()
+        const searchInput = document.querySelector('.search-input')
+        searchInput?.focus()
+      }
+      // 布局切换快捷键 Ctrl+L
+      if (e.ctrlKey && e.key === 'l') {
+        e.preventDefault()
+        layoutStore.cycleLayout()
+      }
+    }
+
+    // 点击外部关闭下拉菜单
+    const handleClickOutside = (e) => {
+      if (showLayoutSelector.value && !e.target.closest('.layout-settings')) {
+        showLayoutSelector.value = false
+      }
+    }
+
+    onMounted(() => {
+      document.addEventListener('keydown', handleKeydown)
+      document.addEventListener('click', handleClickOutside)
+      // 入场动画
+      setTimeout(() => {
+        document.querySelectorAll('.tool-card').forEach((card, index) => {
+          card.style.animation = `slideInUp 0.6s cubic-bezier(0.4, 0, 0.2, 1) ${index * 0.1}s both`
+        })
+      }, 100)
+    })
+
+    onUnmounted(() => {
+      document.removeEventListener('keydown', handleKeydown)
+      document.removeEventListener('click', handleClickOutside)
+    })
+
+    return {
+      searchQuery,
+      selectedTool,
+      selectedToolComponent,
+      installedTools,
+      frequentlyUsedTools,
+      filteredTools,
+      currentLayoutConfig,
+      isTransitioning,
+      showLayoutSelector,
+      selectTool,
+      closeModal,
+      uninstallTool,
+      getCategoryName
+    }
+  }
+}
+</script>
+
+<style scoped>
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+@keyframes glow {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+
+.my-tools {
+  padding: var(--spacing-xl);
+  min-height: 100vh;
+  position: relative;
+}
+
+/* 头部样式 */
+.header {
+  margin-bottom: var(--spacing-2xl);
+}
+
+.header-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-lg);
+  padding: var(--spacing-xl);
+  box-shadow: var(--shadow-xl);
+  position: relative;
+  overflow: hidden;
+}
+
+.header-content::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--gradient-1);
+  opacity: 0.6;
+}
+
+.welcome-section {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-lg);
+}
+
+.icon-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.main-icon {
+  font-size: 48px;
+  z-index: 2;
+  position: relative;
+  animation: float 6s ease-in-out infinite;
+}
+
+.pulse-ring {
+  position: absolute;
+  width: 80px;
+  height: 80px;
+  border: 2px solid var(--accent-color);
+  border-radius: 50%;
+  animation: pulse 2s ease-in-out infinite;
+  opacity: 0.6;
+}
+
+.text-content h1 {
+  font-size: 32px;
+  font-weight: 700;
+  margin-bottom: var(--spacing-sm);
+}
+
+.gradient-text {
+  background: var(--gradient-accent);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.subtitle {
+  color: var(--text-secondary);
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.count {
+  font-weight: 600;
+  color: var(--accent-color);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--accent-color);
+  border-radius: 50%;
+  animation: glow 2s ease-in-out infinite;
+}
+
+/* 发光按钮样式 */
+.glow-btn {
+  position: relative;
+  background: var(--gradient-accent);
+  color: white;
+  padding: var(--spacing-md) var(--spacing-lg);
+  border-radius: var(--border-radius);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  overflow: hidden;
+  box-shadow: var(--shadow-neon);
+}
+
+.glow-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+  transition: left 0.5s;
+}
+
+.glow-btn:hover::before {
+  left: 100%;
+}
+
+.glow-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-neon), var(--shadow-xl);
+}
+
+.btn-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--gradient-3);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  z-index: -1;
+}
+
+.glow-btn:hover .btn-bg {
+  opacity: 1;
+}
+
+/* 搜索框样式 */
+.search-section {
+  margin-bottom: var(--spacing-2xl);
+}
+
+.search-wrapper {
+  position: relative;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.search-icon {
+  position: absolute;
+  left: var(--spacing-lg);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 18px;
+  color: var(--text-tertiary);
+  z-index: 2;
+}
+
+.search-input {
+  width: 100%;
+  padding: var(--spacing-lg) var(--spacing-2xl) var(--spacing-lg) 60px;
+  font-size: 16px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  border-radius: var(--border-radius-lg);
+  transition: all 0.3s ease;
+}
+
+.search-input:focus {
+  border-color: var(--accent-color);
+  box-shadow: var(--shadow-neon);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.search-shortcut {
+  position: absolute;
+  right: var(--spacing-lg);
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--bg-secondary);
+  color: var(--text-tertiary);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: monospace;
+}
+
+/* 区域标题 */
+.section-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--spacing-xl);
+  gap: var(--spacing-lg);
+}
+
+.section-title {
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  white-space: nowrap;
+}
+
+.title-icon {
+  font-size: 24px;
+}
+
+.section-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent-color), transparent);
+  opacity: 0.3;
+}
+
+/* 工具卡片网格 */
+.tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--spacing-xl);
+}
+
+.frequent-grid {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+/* 工具卡片样式 */
+.tool-card {
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-lg);
+  padding: var(--spacing-xl);
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+  animation-delay: var(--delay);
+}
+
+.tool-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gradient-accent);
+  transform: scaleX(0);
+  transition: transform 0.3s ease;
+}
+
+.tool-card:hover::before {
+  transform: scaleX(1);
+}
+
+.tool-card:hover {
+  transform: translateY(-8px);
+  border-color: var(--accent-color);
+  box-shadow: var(--shadow-neon), var(--shadow-xl);
+}
+
+.tool-card.frequent {
+  background: var(--gradient-1);
+  border-color: var(--accent-color);
+}
+
+.card-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--gradient-accent);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  z-index: -1;
+}
+
+.tool-card:hover .card-glow {
+  opacity: 0.1;
+}
+
+.tool-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: var(--spacing-lg);
+}
+
+.tool-icon-wrapper {
+  position: relative;
+}
+
+.tool-icon {
+  font-size: 40px;
+  position: relative;
+  z-index: 2;
+}
+
+.icon-glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 60px;
+  height: 60px;
+  background: radial-gradient(circle, var(--accent-color) 0%, transparent 70%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  z-index: 1;
+}
+
+.tool-card:hover .icon-glow {
+  opacity: 0.3;
+}
+
+.usage-badge {
+  background: var(--gradient-3);
+  color: white;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.remove-btn {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--danger-color);
+  padding: 8px;
+  border-radius: 50%;
+  font-size: 14px;
+  opacity: 0.7;
+  transition: all 0.3s ease;
+}
+
+.remove-btn:hover {
+  opacity: 1;
+  background: rgba(239, 68, 68, 0.2);
+  transform: scale(1.1);
+}
+
+.tool-info h4 {
+  color: var(--text-primary);
+  margin-bottom: var(--spacing-sm);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.tool-info p {
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: var(--spacing-lg);
+}
+
+.tool-meta {
+  display: flex;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-lg);
+  flex-wrap: wrap;
+}
+
+.category-tag {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+}
+
+.usage-count {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.use-tool-btn {
+  width: 100%;
+  background: var(--gradient-accent);
+  color: white;
+  padding: var(--spacing-md);
+  border-radius: var(--border-radius);
+  font-weight: 600;
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shine {
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+  transition: left 0.5s;
+}
+
+.use-tool-btn:hover .btn-shine {
+  left: 100%;
+}
+
+/* 空状态 */
+.empty-state {
+  text-align: center;
+  padding: var(--spacing-2xl);
+  color: var(--text-secondary);
+  position: relative;
+}
+
+.empty-animation {
+  position: relative;
+  display: inline-block;
+  margin-bottom: var(--spacing-xl);
+}
+
+.empty-icon {
+  font-size: 64px;
+  animation: float 4s ease-in-out infinite;
+}
+
+.empty-particles {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.particle {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: var(--accent-color);
+  border-radius: 50%;
+  animation: particleFloat 3s ease-in-out infinite;
+}
+
+.particle:nth-child(1) { top: -30px; left: -15px; animation-delay: 0s; }
+.particle:nth-child(2) { top: -25px; right: -10px; animation-delay: 0.5s; }
+.particle:nth-child(3) { bottom: -30px; left: -20px; animation-delay: 1s; }
+.particle:nth-child(4) { bottom: -25px; right: -15px; animation-delay: 1.5s; }
+.particle:nth-child(5) { top: -35px; left: 5px; animation-delay: 2s; }
+.particle:nth-child(6) { bottom: -35px; right: 5px; animation-delay: 2.5s; }
+
+@keyframes particleFloat {
+  0%, 100% { opacity: 0; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-10px); }
+}
+
+.empty-state h4 {
+  color: var(--text-primary);
+  margin-bottom: var(--spacing-sm);
+}
+
+.go-store-btn {
+  margin-top: var(--spacing-xl);
+  background: var(--gradient-4);
+  color: white;
+  padding: var(--spacing-md) var(--spacing-xl);
+}
+
+/* 弹窗样式 */
+.tool-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(10px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  padding: 0;
+}
+
+.modal-content {
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--border-color);
+  border-radius: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  box-shadow: var(--shadow-xl);
+}
+
+.modal-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gradient-accent);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--spacing-xl);
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+}
+
+.modal-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.modal-icon {
+  font-size: 32px;
+}
+
+.modal-title h3 {
+  color: var(--text-primary);
+  font-size: 24px;
+  margin: 0;
+}
+
+.close-btn {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--danger-color);
+  padding: var(--spacing-sm);
+  border-radius: 50%;
+  font-size: 18px;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.close-btn:hover {
+  background: rgba(239, 68, 68, 0.2);
+  transform: scale(1.1);
+}
+
+.modal-body {
+  padding: var(--spacing-xl);
+  overflow-y: auto;
+  flex: 1;
+}
+
+/* 弹窗动画 */
+.modal-enter-active, .modal-leave-active {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.modal-enter-from, .modal-leave-to {
+  opacity: 0;
+}
+
+.modal-enter-from .modal-content,
+.modal-leave-to .modal-content {
+  transform: scale(0.9) translateY(20px);
+}
+
+.modal-enter-to .modal-content,
+.modal-leave-from .modal-content {
+  transform: scale(1) translateY(0);
+}
+
+/* 布局设置样式 - 精简版 */
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-lg);
+}
+
+.layout-settings {
+  position: relative;
+}
+
+.settings-btn {
+  background: transparent;
+  border: 1px solid var(--border-light);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: var(--text-tertiary);
+  transition: all 0.3s ease;
+  opacity: 0.7;
+}
+
+.settings-btn:hover {
+  opacity: 1;
+  border-color: var(--accent-color);
+  background: var(--bg-secondary);
+  transform: rotate(90deg);
+}
+
+.layout-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 100;
+  min-width: 240px;
+  animation: dropdownFadeIn 0.2s ease-out;
+  transform-origin: top right;
+}
+
+@keyframes dropdownFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* 布局过渡动画 */
+.tools-grid.transitioning {
+  opacity: 0.7;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+.tools-grid.transitioning .tool-card {
+  transform: scale(0.98);
+}
+
+/* 列表式布局 */
+.tools-grid.list {
+  display: flex;
+  flex-direction: column;
+}
+
+.tool-card.list-card {
+  display: flex;
+  align-items: center;
+  padding: var(--spacing-lg) var(--spacing-xl) !important;
+  margin-bottom: 0;
+  border-radius: var(--border-radius);
+  min-height: 80px;
+}
+
+.tool-card.list-card .tool-header {
+  flex-shrink: 0;
+  margin-bottom: 0;
+  margin-right: var(--spacing-lg);
+}
+
+.tool-card.list-card .tool-icon-wrapper {
+  margin-right: var(--spacing-md);
+}
+
+.tool-card.list-card .tool-icon {
+  font-size: 28px;
+}
+
+.tool-card.list-card .tool-info {
+  flex: 1;
+  margin-right: var(--spacing-lg);
+}
+
+.tool-card.list-card .tool-info h4 {
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+
+.tool-card.list-card .use-tool-btn {
+  width: auto;
+  padding: var(--spacing-sm) var(--spacing-lg);
+  flex-shrink: 0;
+}
+
+.tool-card.list-card .remove-btn {
+  position: static;
+  margin-left: var(--spacing-sm);
+}
+
+.tool-card.list-card:hover {
+  transform: translateX(4px);
+}
+
+/* 网格式布局 */
+.tools-grid.grid {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)) !important;
+}
+
+.tool-card.grid-card {
+  padding: var(--spacing-lg) !important;
+}
+
+.tool-card.grid-card .tool-icon {
+  font-size: 32px;
+}
+
+.tool-card.grid-card .tool-info h4 {
+  font-size: 16px;
+}
+
+.tool-card.grid-card .tool-info p {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.tool-card.grid-card .use-tool-btn {
+  padding: var(--spacing-sm) var(--spacing-md);
+  font-size: 13px;
+}
+
+/* 详细列表布局 */
+.tools-grid.detail {
+  display: flex;
+  flex-direction: column;
+}
+
+.tool-card.detail-card {
+  display: flex;
+  align-items: flex-start;
+  padding: var(--spacing-xl) !important;
+  margin-bottom: 0;
+  border-radius: var(--border-radius);
+  min-height: 120px;
+}
+
+.tool-card.detail-card .tool-header {
+  flex-shrink: 0;
+  margin-bottom: 0;
+  margin-right: var(--spacing-xl);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.tool-card.detail-card .tool-icon {
+  font-size: 36px;
+}
+
+.tool-card.detail-card .tool-info {
+  flex: 1;
+  margin-right: var(--spacing-xl);
+}
+
+.tool-card.detail-card .tool-info h4 {
+  font-size: 18px;
+  margin-bottom: var(--spacing-sm);
+}
+
+.tool-card.detail-card .tool-info p {
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: var(--spacing-md);
+}
+
+.tool-card.detail-card .tool-meta {
+  display: flex;
+  gap: var(--spacing-lg);
+  align-items: center;
+}
+
+.tool-card.detail-card .use-tool-btn {
+  width: auto;
+  padding: var(--spacing-md) var(--spacing-xl);
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+.tool-card.detail-card .remove-btn {
+  position: static;
+  margin-left: var(--spacing-sm);
+  align-self: flex-start;
+}
+
+.tool-card.detail-card:hover {
+  transform: translateX(8px);
+}
+
+/* 常用工具区域的布局适配 */
+.frequent-tools .tools-grid.list,
+.frequent-tools .tools-grid.detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+}
+
+.frequent-tools .tool-card.list-card,
+.frequent-tools .tool-card.detail-card {
+  display: block;
+  min-height: auto;
+}
+
+.frequent-tools .tool-card.list-card .tool-header,
+.frequent-tools .tool-card.detail-card .tool-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: var(--spacing-lg);
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .my-tools {
+    padding: var(--spacing-lg);
+  }
+  
+  .layout-dropdown {
+    right: -10px;
+    min-width: 200px;
+  }
+  
+  .tools-grid {
+    grid-template-columns: 1fr;
+    gap: var(--spacing-lg);
+  }
+  
+  .tools-grid.list,
+  .tools-grid.detail {
+    gap: var(--spacing-md);
+  }
+  
+  .tool-card.list-card,
+  .tool-card.detail-card {
+    flex-direction: column;
+    text-align: center;
+    min-height: auto;
+  }
+  
+  .tool-card.list-card .tool-header,
+  .tool-card.detail-card .tool-header {
+    margin-right: 0;
+    margin-bottom: var(--spacing-md);
+    justify-content: center;
+  }
+  
+  .tool-card.list-card .tool-info,
+  .tool-card.detail-card .tool-info {
+    margin-right: 0;
+    margin-bottom: var(--spacing-md);
+  }
+  
+  .tool-card.list-card .use-tool-btn,
+  .tool-card.detail-card .use-tool-btn {
+    width: 100%;
+  }
+  
+  .header-content {
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    text-align: center;
+  }
+  
+  .welcome-section {
+    flex-direction: column;
+    text-align: center;
+  }
+  
+  .section-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-md);
+  }
+  
+  .tool-modal {
+    padding: 0;
+  }
+  
+  .modal-content {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .text-content h1 {
+    font-size: 24px;
+  }
+  
+  .main-icon {
+    font-size: 36px;
+  }
+  
+  .tool-icon {
+    font-size: 32px;
+  }
+}
+</style>

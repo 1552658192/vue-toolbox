@@ -1,157 +1,182 @@
 <template>
   <div class="tool-store">
-    <!-- 顶部导航 -->
-    <div class="header">
-      <div class="header-left">
-        <button @click="$router.push('/')" class="back-btn">
-          ← 返回工具台
-        </button>
-        <h1>🏪 工具商店</h1>
-      </div>
-      <div class="header-right">
-        <span class="stats">{{ availableTools.length }} 个可用工具</span>
-      </div>
-    </div>
-
-    <!-- 搜索和筛选 -->
-    <div class="filters-section">
-      <div class="search-bar">
-        <input 
-          v-model="searchQuery" 
-          type="text" 
-          placeholder="🔍 搜索工具..."
-          class="search-input"
-        />
-      </div>
-      
-      <div class="category-tabs">
-        <button 
-          v-for="category in categories" 
-          :key="category.id"
-          @click="selectedCategory = category.id"
-          :class="['category-tab', { active: selectedCategory === category.id }]"
-        >
-          {{ category.icon }} {{ category.name }}
-        </button>
-      </div>
-    </div>
-
-    <!-- 精选工具 -->
-    <section v-if="selectedCategory === 'all' && !searchQuery" class="featured-section">
-      <h3>⭐ 精选工具</h3>
-      <div class="tools-grid">
-        <div 
-          v-for="tool in featuredTools" 
-          :key="tool.id"
-          class="tool-card featured"
-        >
-          <div class="tool-header">
-            <div class="tool-icon">{{ tool.icon }}</div>
-            <div class="tool-badges">
-              <span class="featured-badge">精选</span>
-              <span v-if="tool.popular" class="popular-badge">热门</span>
+    <!-- 后台管理系统风格的顶部导航栏 -->
+    <div class="admin-header">
+      <div class="header-content">
+        <div class="header-left">
+          <button @click="$router.push('/')" class="back-btn">
+            <span>←</span>
+            <span>返回工具台</span>
+          </button>
+          <div class="page-info">
+            <h1 class="page-title">
+              <span class="title-icon">🏪</span>
+              工具商店
+            </h1>
+            <div class="breadcrumb">
+              <span class="breadcrumb-item">首页</span>
+              <span class="breadcrumb-separator">/</span>
+              <span class="breadcrumb-item active">工具商店</span>
             </div>
           </div>
-          
-          <div class="tool-info">
-            <h4>{{ tool.name }}</h4>
-            <p>{{ tool.description }}</p>
-            
-            <div class="tool-stats">
-              <span class="rating">⭐ {{ tool.rating || '暂无评分' }}</span>
-              <span class="downloads">📥 {{ formatDownloads(tool.downloadCount) }}</span>
-              <span class="size">📦 {{ tool.size || '未知' }}</span>
-            </div>
-            
-            <div class="tool-tags">
-              <span v-for="tag in (tool.tags || []).slice(0, 3)" :key="tag" class="tag">
-                {{ tag }}
-              </span>
-            </div>
-          </div>
-          
-          <div class="tool-actions">
-            <button 
-              v-if="!isInstalled(tool.id)"
-              @click="installTool(tool)"
-              class="install-btn"
-            >
-              ➕ 安装
-            </button>
-            <button 
-              v-else
-              @click="$router.push('/')"
-              class="installed-btn"
-            >
-              ✅ 已安装
-            </button>
+        </div>
+        <div class="header-right">
+          <div class="header-stats">
+            <span class="stats-item">
+              <span class="stats-label">可用工具</span>
+              <span class="stats-value">{{ availableTools.length }}</span>
+            </span>
           </div>
         </div>
       </div>
-    </section>
+    </div>
 
-    <!-- 所有工具列表 -->
-    <section class="all-tools-section">
-      <h3 v-if="selectedCategory === 'all' && !searchQuery">🔧 所有工具</h3>
-      <h3 v-else-if="searchQuery">搜索结果</h3>
-      <h3 v-else>{{ getCategoryName(selectedCategory) }}</h3>
-      
-      <div v-if="filteredTools.length === 0" class="empty-state">
-        <div class="empty-icon">🔍</div>
-        <h4>没有找到工具</h4>
-        <p v-if="searchQuery">试试其他搜索关键词</p>
-        <p v-else>该分类下暂时没有工具</p>
+    <!-- 工具栏区域 -->
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <div class="search-wrapper">
+          <div class="search-icon">🔍</div>
+          <input 
+            v-model="searchQuery" 
+            type="text" 
+            placeholder="搜索工具..."
+            class="search-input"
+          />
+        </div>
+        
+        <div class="category-filter">
+          <select 
+            v-model="selectedCategory" 
+            class="category-select"
+          >
+            <option value="all">全部分类</option>
+            <option 
+              v-for="category in categories" 
+              :key="category.id"
+              :value="category.id"
+            >
+              {{ category.icon }} {{ category.name }}
+            </option>
+          </select>
+        </div>
       </div>
-      
-      <div v-else class="tools-grid">
-        <div 
-          v-for="tool in filteredTools" 
-          :key="tool.id"
-          class="tool-card"
-        >
-          <div class="tool-header">
-            <div class="tool-icon">{{ tool.icon }}</div>
-            <div class="tool-badges" v-if="tool.popular">
-              <span class="popular-badge">热门</span>
+      <div class="toolbar-right">
+        <div class="view-info">
+          共 {{ filteredTools.length }} 个工具
+        </div>
+      </div>
+    </div>
+
+    <!-- 主内容区域 -->
+    <div class="main-content">
+      <!-- 精选工具区域 -->
+      <div v-if="selectedCategory === 'all' && !searchQuery && featuredTools.length > 0" class="content-section">
+        <div class="section-header">
+          <h3 class="section-title">
+            <span class="section-icon">⭐</span>
+            精选工具
+          </h3>
+        </div>
+        <div class="tools-container">
+          <div 
+            v-for="tool in featuredTools" 
+            :key="tool.id"
+            class="tool-item featured-item"
+          >
+            <div class="tool-header">
+              <div class="tool-icon">{{ tool.icon }}</div>
+              <div class="tool-badges">
+                <span class="featured-badge">精选</span>
+                <span v-if="tool.popular" class="popular-badge">热门</span>
+              </div>
             </div>
-          </div>
-          
-          <div class="tool-info">
-            <h4>{{ tool.name }}</h4>
-            <p>{{ tool.description }}</p>
-            
-            <div class="tool-stats">
-              <span class="rating">⭐ {{ tool.rating || '暂无评分' }}</span>
-              <span class="downloads">📥 {{ formatDownloads(tool.downloadCount) }}</span>
-              <span class="category">🏷️ {{ getCategoryName(tool.category) }}</span>
+            <div class="tool-info">
+              <h4 class="tool-name">{{ tool.name }}</h4>
+              <p class="tool-desc">{{ tool.description }}</p>
+              <div class="tool-meta">
+                <span class="rating-tag">⭐ {{ tool.rating || '暂无评分' }}</span>
+                <span class="download-tag">📥 {{ formatDownloads(tool.downloadCount) }}</span>
+              </div>
             </div>
-            
-            <div class="tool-tags">
-              <span v-for="tag in (tool.tags || []).slice(0, 4)" :key="tag" class="tag">
-                {{ tag }}
-              </span>
+            <div class="tool-actions">
+              <button 
+                v-if="!isInstalled(tool.id)"
+                @click="installTool(tool)"
+                class="action-btn primary"
+              >
+                安装
+              </button>
+              <button 
+                v-else
+                @click="$router.push('/')"
+                class="action-btn installed"
+              >
+                已安装
+              </button>
             </div>
-          </div>
-          
-          <div class="tool-actions">
-            <button 
-              v-if="!isInstalled(tool.id)"
-              @click="installTool(tool)"
-              class="install-btn"
-            >
-              ➕ 安装
-            </button>
-            <button 
-              v-else
-              @click="$router.push('/')"
-              class="installed-btn"
-            >
-              ✅ 已安装
-            </button>
           </div>
         </div>
       </div>
-    </section>
+
+      <!-- 所有工具区域 -->
+      <div class="content-section">
+        <div class="section-header">
+          <h3 class="section-title">
+            <span class="section-icon">🔧</span>
+            <span v-if="selectedCategory === 'all' && !searchQuery">所有工具</span>
+            <span v-else-if="searchQuery">搜索结果</span>
+            <span v-else>{{ getCategoryName(selectedCategory) }}</span>
+          </h3>
+        </div>
+        
+        <div v-if="filteredTools.length === 0" class="empty-state">
+          <div class="empty-icon">📭</div>
+          <h4>未找到工具</h4>
+          <p v-if="searchQuery">试试搜索其他关键词</p>
+          <p v-else>该分类下暂时没有工具</p>
+        </div>
+        
+        <div v-else class="tools-container">
+          <div 
+            v-for="tool in filteredTools" 
+            :key="tool.id"
+            class="tool-item"
+          >
+            <div class="tool-header">
+              <div class="tool-icon">{{ tool.icon }}</div>
+              <div class="tool-badges" v-if="tool.popular">
+                <span class="popular-badge">热门</span>
+              </div>
+            </div>
+            <div class="tool-info">
+              <h4 class="tool-name">{{ tool.name }}</h4>
+              <p class="tool-desc">{{ tool.description }}</p>
+              <div class="tool-meta">
+                <span class="category-tag">{{ getCategoryName(tool.category) }}</span>
+                <span class="rating-tag">⭐ {{ tool.rating || '暂无评分' }}</span>
+                <span class="download-tag">📥 {{ formatDownloads(tool.downloadCount) }}</span>
+              </div>
+            </div>
+            <div class="tool-actions">
+              <button 
+                v-if="!isInstalled(tool.id)"
+                @click="installTool(tool)"
+                class="action-btn primary"
+              >
+                安装
+              </button>
+              <button 
+                v-else
+                @click="$router.push('/')"
+                class="action-btn installed"
+              >
+                已安装
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -281,276 +306,442 @@ export default {
 </script>
 
 <style scoped>
+/* 后台管理系统基础样式 */
 .tool-store {
-  padding: 20px;
+  background: #f5f5f5;
   min-height: 100vh;
-  background: #f8fafc;
 }
 
-.header {
+/* 顶部导航栏 */
+.admin-header {
+  background: #fff;
+  border-bottom: 1px solid #e8e8e8;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.header-content {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 30px;
-  background: white;
-  padding: 20px;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  padding: 16px 24px;
+  max-width: 1200px;
+  margin: 0 auto;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 16px;
 }
 
 .back-btn {
   background: #f1f5f9;
   color: #475569;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 8px 12px;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: all 0.3s;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
 }
 
 .back-btn:hover {
   background: #e2e8f0;
+  color: #334155;
 }
 
-.header h1 {
+.page-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.page-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: #262626;
   margin: 0;
-  color: #1e293b;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.stats {
-  color: #64748b;
-  font-weight: 500;
+.title-icon {
+  font-size: 20px;
 }
 
-.filters-section {
-  margin-bottom: 40px;
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: #8c8c8c;
 }
 
-.search-bar {
-  margin-bottom: 20px;
+.breadcrumb-item.active {
+  color: #1890ff;
+}
+
+.breadcrumb-separator {
+  color: #d9d9d9;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.header-stats {
+  display: flex;
+  gap: 16px;
+}
+
+.stats-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.stats-label {
+  font-size: 12px;
+  color: #8c8c8c;
+}
+
+.stats-value {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1890ff;
+}
+
+/* 工具栏 */
+.toolbar {
+  background: #fff;
+  border-bottom: 1px solid #e8e8e8;
+  padding: 12px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.search-wrapper {
+  position: relative;
+  width: 300px;
+}
+
+.search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #bfbfbf;
+  font-size: 14px;
 }
 
 .search-input {
   width: 100%;
-  padding: 16px 20px;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 16px;
-  background: white;
+  height: 36px;
+  padding: 0 12px 0 36px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  font-size: 14px;
+  background: #fff;
+  transition: all 0.3s;
 }
 
 .search-input:focus {
+  border-color: #1890ff;
+  box-shadow: 0 0 0 2px rgba(24, 144, 255, 0.1);
   outline: none;
-  border-color: var(--accent-color);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
-.category-tabs {
+.category-filter {
   display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
+  align-items: center;
 }
 
-.category-tab {
-  background: white;
-  border: 1px solid #e2e8f0;
-  padding: 10px 16px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.2s;
+.category-select {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
   font-size: 14px;
+  background: #fff;
+  cursor: pointer;
+  transition: all 0.3s;
+  min-width: 120px;
 }
 
-.category-tab:hover {
-  border-color: var(--accent-color);
+.category-select:focus {
+  border-color: #1890ff;
+  box-shadow: 0 0 0 2px rgba(24, 144, 255, 0.1);
+  outline: none;
 }
 
-.category-tab.active {
-  background: var(--accent-color);
-  color: white;
-  border-color: var(--accent-color);
+.view-info {
+  font-size: 14px;
+  color: #8c8c8c;
 }
 
-.featured-section, .all-tools-section {
-  margin-bottom: 40px;
+/* 主内容区域 */
+.main-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
 }
 
-.featured-section h3, .all-tools-section h3 {
-  color: #1e293b;
-  margin-bottom: 20px;
-  font-size: 20px;
+.content-section {
+  margin-bottom: 32px;
 }
 
-.tools-grid {
+.section-header {
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #262626;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-icon {
+  font-size: 16px;
+}
+
+/* 工具容器 */
+.tools-container {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
 }
 
-.tool-card {
-  background: white;
-  border-radius: 12px;
-  padding: 20px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-  transition: all 0.2s;
-  border: 2px solid transparent;
+/* 工具项样式 */
+.tool-item {
+  background: #fff;
+  border: 1px solid #e8e8e8;
+  border-radius: 8px;
+  padding: 16px;
+  cursor: pointer;
+  transition: all 0.3s;
+  position: relative;
 }
 
-.tool-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+.tool-item:hover {
+  border-color: #d6f3ff;
+  box-shadow: 0 6px 24px rgba(24, 144, 255, 0.06);
+  transform: translateY(-1px);
+  background: rgba(248, 252, 255, 0.8);
 }
 
-.tool-card.featured {
-  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+.featured-item {
   border-color: #f59e0b;
+  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+}
+
+.featured-item:hover {
+  border-color: #f59e0b;
+  box-shadow: 0 6px 24px rgba(245, 158, 11, 0.15);
+  background: linear-gradient(135deg, #fde68a 0%, #fcd34d 100%);
 }
 
 .tool-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 15px;
+  margin-bottom: 12px;
 }
 
 .tool-icon {
-  font-size: 40px;
+  font-size: 32px;
+  flex-shrink: 0;
 }
 
 .tool-badges {
   display: flex;
-  gap: 5px;
   flex-direction: column;
+  gap: 4px;
   align-items: flex-end;
 }
 
-.featured-badge, .popular-badge {
-  font-size: 10px;
-  padding: 4px 8px;
+.featured-badge,
+.popular-badge {
+  padding: 2px 8px;
   border-radius: 12px;
-  font-weight: bold;
+  font-size: 10px;
+  font-weight: 600;
   text-transform: uppercase;
 }
 
 .featured-badge {
   background: #f59e0b;
-  color: white;
+  color: #fff;
 }
 
 .popular-badge {
   background: #ef4444;
-  color: white;
+  color: #fff;
 }
 
-.tool-info h4 {
+.tool-info {
+  flex: 1;
+  margin-bottom: 12px;
+}
+
+.tool-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: #262626;
   margin: 0 0 8px 0;
-  color: #1e293b;
-  font-size: 18px;
 }
 
-.tool-info p {
-  color: #64748b;
-  margin: 0 0 15px 0;
-  line-height: 1.5;
+.tool-desc {
   font-size: 14px;
+  color: #8c8c8c;
+  margin: 0 0 12px 0;
+  line-height: 1.4;
 }
 
-.tool-stats {
-  display: flex;
-  gap: 15px;
-  margin-bottom: 15px;
-  font-size: 12px;
-  color: #64748b;
-  flex-wrap: wrap;
-}
-
-.tool-tags {
+.tool-meta {
   display: flex;
   gap: 8px;
-  margin-bottom: 20px;
+  align-items: center;
   flex-wrap: wrap;
+  margin-bottom: 12px;
 }
 
-.tag {
-  background: #f1f5f9;
-  color: #475569;
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 11px;
+.category-tag,
+.rating-tag,
+.download-tag {
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.category-tag {
+  background: #e6f7ff;
+  color: #1890ff;
+}
+
+.rating-tag {
+  background: #fff7e6;
+  color: #fa8c16;
+}
+
+.download-tag {
+  background: #f6ffed;
+  color: #52c41a;
 }
 
 .tool-actions {
-  display: flex;
-  gap: 10px;
+  border-top: 1px solid #f0f0f0;
+  padding-top: 12px;
 }
 
-.install-btn {
-  background: #10b981;
-  color: white;
+.action-btn {
+  width: 100%;
   border: none;
-  padding: 10px 20px;
   border-radius: 6px;
-  cursor: pointer;
+  padding: 8px 16px;
+  font-size: 14px;
   font-weight: 500;
-  transition: background 0.2s;
-  flex: 1;
-}
-
-.install-btn:hover {
-  background: #059669;
-}
-
-.installed-btn {
-  background: #64748b;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 6px;
   cursor: pointer;
-  font-weight: 500;
-  flex: 1;
+  transition: all 0.3s;
 }
 
+.action-btn.primary {
+  background: #1890ff;
+  color: #fff;
+}
+
+.action-btn.primary:hover {
+  background: #40a9ff;
+}
+
+.action-btn.installed {
+  background: #52c41a;
+  color: #fff;
+}
+
+/* 空状态 */
 .empty-state {
   text-align: center;
-  padding: 80px 20px;
-  color: #64748b;
+  padding: 48px 24px;
+  color: #8c8c8c;
 }
 
 .empty-icon {
-  font-size: 64px;
-  margin-bottom: 20px;
+  font-size: 48px;
+  margin-bottom: 16px;
 }
 
 .empty-state h4 {
-  margin: 0 0 10px 0;
-  color: #1e293b;
+  font-size: 16px;
+  color: #262626;
+  margin: 0 0 8px 0;
 }
 
+.empty-state p {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* 响应式设计 */
 @media (max-width: 768px) {
-  .tools-grid {
-    grid-template-columns: 1fr;
-  }
-  
-  .header {
+  .header-content {
     flex-direction: column;
-    gap: 15px;
-    text-align: center;
+    gap: 16px;
+    padding: 16px;
   }
-  
+
   .header-left {
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
+    align-items: stretch;
   }
-  
-  .category-tabs {
-    justify-content: center;
+
+  .toolbar {
+    flex-direction: column;
+    gap: 12px;
+    align-items: stretch;
+    padding: 16px;
+  }
+
+  .toolbar-left {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .search-wrapper {
+    width: 100%;
+  }
+
+  .main-content {
+    padding: 16px;
+  }
+
+  .tools-container {
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
 }
 </style>

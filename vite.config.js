@@ -10,10 +10,20 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: false
+    sourcemap: false,
+    rollupOptions: {
+      external: (id) => {
+        // 忽略所有globalThis相关的polyfill
+        if (id.includes('globalThis') || id.includes('define-globalThis-property')) {
+          return true
+        }
+        return false
+      }
+    }
   },
   optimizeDeps: {
-    include: ['monaco-editor']
+    include: ['monaco-editor'],
+    exclude: ['core-js']
   },
   define: {
     global: 'globalThis'
