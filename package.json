@@ -11,7 +11,9 @@
     "format": "prettier --write src/**/*.{vue,js,jsx,ts,tsx,css,md,json}"
   },
   "dependencies": {
+    "@monaco-editor/loader": "^1.5.0",
     "html2pdf.js": "^0.12.0",
+    "monaco-editor": "^0.53.0",
     "pinia": "^3.0.3",
     "vue": "^3.3.4",
     "vue-router": "^4.5.1",

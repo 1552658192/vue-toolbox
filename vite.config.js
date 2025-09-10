@@ -11,5 +11,11 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false
+  },
+  optimizeDeps: {
+    include: ['monaco-editor']
+  },
+  define: {
+    global: 'globalThis'
   }
 })
