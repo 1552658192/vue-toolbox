@@ -498,7 +498,7 @@ export default {
 
 /* 主内容区域 */
 .main-content {
-  max-width: 1200px;
+  max-width: 1400px;
   margin: 0 auto;
   padding: 24px;
 }
@@ -532,6 +532,26 @@ export default {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 16px;
+  width: 100%;
+}
+
+/* DEBUG: 强制多列显示 */
+@media (min-width: 900px) {
+  .tools-container {
+    grid-template-columns: repeat(3, minmax(280px, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .tools-container {
+    grid-template-columns: repeat(4, minmax(280px, 1fr));
+  }
+}
+
+@media (min-width: 1500px) {
+  .tools-container {
+    grid-template-columns: repeat(5, minmax(280px, 1fr));
+  }
 }
 
 /* 工具项样式 */
@@ -543,6 +563,10 @@ export default {
   cursor: pointer;
   transition: all 0.3s;
   position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0; /* 防止内容溢出 */
+  width: 100%;
 }
 
 .tool-item:hover {
@@ -571,7 +595,7 @@ export default {
 }
 
 .tool-icon {
-  font-size: 32px;
+  font-size: 24px;
   flex-shrink: 0;
 }
 
@@ -607,17 +631,19 @@ export default {
 }
 
 .tool-name {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   color: #262626;
-  margin: 0 0 8px 0;
+  margin: 0 0 6px 0;
 }
 
 .tool-desc {
-  font-size: 14px;
+  font-size: 13px;
   color: #8c8c8c;
-  margin: 0 0 12px 0;
+  margin: 0 0 8px 0;
   line-height: 1.4;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
 .tool-meta {
@@ -659,18 +685,19 @@ export default {
 
 .action-btn {
   width: 100%;
-  border: none;
-  border-radius: 6px;
-  padding: 8px 16px;
-  font-size: 14px;
-  font-weight: 500;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-size: 13px;
   cursor: pointer;
   transition: all 0.3s;
+  background: #fff;
 }
 
 .action-btn.primary {
   background: #1890ff;
   color: #fff;
+  border-color: #1890ff;
 }
 
 .action-btn.primary:hover {
@@ -680,6 +707,7 @@ export default {
 .action-btn.installed {
   background: #52c41a;
   color: #fff;
+  border-color: #52c41a;
 }
 
 /* 空状态 */
@@ -741,7 +769,6 @@ export default {
 
   .tools-container {
     grid-template-columns: 1fr;
-    gap: 12px;
   }
 }
 </style>
