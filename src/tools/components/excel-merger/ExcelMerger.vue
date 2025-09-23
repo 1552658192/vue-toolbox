@@ -105,33 +105,122 @@
           </div>
 
           <div v-if="primaryFileIndex !== null && secondaryFileIndex !== null" class="column-match">
-            <div class="match-row">
-              <div class="column-selector">
-                <label>主文件匹配列:</label>
-                <select v-model="primaryColumn">
-                  <option v-for="col in fileColumns[primaryFileIndex]" :key="col" :value="col">
-                    {{ col }}
-                  </option>
-                </select>
+            <h5>智能匹配条件配置</h5>
+
+            <!-- 智能匹配条件配置 -->
+            <div class="vertical-match-builder">
+
+              <!-- 上部：条件定义面板 -->
+              <div class="conditions-panel">
+                <div class="panel-header">
+                  <h6>筛选条件定义</h6>
+                  <button @click="addFilterCondition" class="add-condition-btn" :disabled="filterConditions.length >= 10">
+                    ＋ 添加条件
+                  </button>
+                </div>
+
+                <div class="conditions-list">
+                  <div v-for="(condition, index) in filterConditions" :key="condition.id" class="condition-item">
+                    <!-- 条件标识和名称 -->
+                    <div class="condition-header">
+                      <span class="condition-id">{{ condition.id }}</span>
+                      <input
+                        v-model="condition.name"
+                        @change="onFilterConditionChange"
+                        class="condition-name"
+                        placeholder="条件描述"
+                      />
+                      <button
+                        v-if="filterConditions.length > 1"
+                        @click="removeFilterCondition(index)"
+                        class="remove-condition-btn"
+                        title="删除条件"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    <!-- 条件配置 -->
+                    <div class="condition-config">
+                      <div class="config-row">
+                        <label>主表列:</label>
+                        <select v-model="condition.leftColumn" @change="onFilterConditionChange" class="column-select">
+                          <option value="">请选择...</option>
+                          <option v-for="col in fileColumns[primaryFileIndex]" :key="col" :value="col">
+                            {{ col }}
+                          </option>
+                        </select>
+
+                        <label>匹配方式:</label>
+                        <select v-model="condition.matchType" @change="onFilterConditionChange" class="match-type-select">
+                          <option value="exact">完全相等</option>
+                          <option value="mainContainsSecondary">主表包含关联表</option>
+                          <option value="startsWith">开头匹配</option>
+                          <option value="endsWith">结尾匹配</option>
+                        </select>
+
+                        <label>关联表列:</label>
+                        <select v-model="condition.rightColumn" @change="onFilterConditionChange" class="column-select">
+                          <option value="">请选择...</option>
+                          <option v-for="col in fileColumns[secondaryFileIndex]" :key="col" :value="col">
+                            {{ col }}
+                          </option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              <div class="match-type">
-                <label>匹配方式:</label>
-                <select v-model="matchType">
-                  <option value="exact">完全相等</option>
-                  <option value="contains">包含</option>
-                  <option value="startsWith">开头匹配</option>
-                  <option value="endsWith">结尾匹配</option>
-                </select>
-              </div>
+              <!-- 下部：逻辑表达式面板 -->
+              <div class="logic-panel">
+                <div class="panel-header">
+                  <h6>逻辑表达式</h6>
+                  <div class="expression-help">
+                    <small>支持: AND, OR, ( ) 括号分组</small>
+                  </div>
+                </div>
 
-              <div class="column-selector">
-                <label>关联文件匹配列:</label>
-                <select v-model="secondaryColumn">
-                  <option v-for="col in fileColumns[secondaryFileIndex]" :key="col" :value="col">
-                    {{ col }}
-                  </option>
-                </select>
+                <div class="expression-builder">
+                  <textarea
+                    v-model="logicExpression"
+                    @input="onLogicExpressionChange"
+                    class="expression-input"
+                    placeholder="例如: (A AND B) OR C"
+                    rows="3"
+                    ref="expressionInput"
+                  ></textarea>
+
+                  <!-- 快速操作按钮 -->
+                  <div class="expression-shortcuts">
+                    <button @click="insertIntoExpression(' AND ')" class="expr-btn">AND</button>
+                    <button @click="insertIntoExpression(' OR ')" class="expr-btn">OR</button>
+                    <button @click="insertIntoExpression('(')" class="expr-btn">(</button>
+                    <button @click="insertIntoExpression(')')" class="expr-btn">)</button>
+                  </div>
+
+                  <!-- 可用条件标识 -->
+                  <div class="available-conditions">
+                    <small>可用条件:</small>
+                    <span
+                      v-for="condition in filterConditions"
+                      :key="condition.id"
+                      @click="insertIntoExpression(condition.id)"
+                      class="condition-tag"
+                      :class="{ 'incomplete': !condition.leftColumn || !condition.rightColumn }"
+                      :title="condition.name"
+                    >
+                      {{ condition.id }}
+                    </span>
+                  </div>
+
+                  <!-- 表达式验证状态 -->
+                  <div v-if="expressionValidation" class="expression-validation">
+                    <span :class="expressionValidation.isValid ? 'valid' : 'invalid'">
+                      {{ expressionValidation.message }}
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -244,6 +333,21 @@ export default {
       fileColumns: [],
       primaryFileIndex: null,
       secondaryFileIndex: null,
+
+      // 新的分离式架构
+      filterConditions: [
+        {
+          id: 'A',                 // 条件标识
+          name: '条件A',           // 条件描述
+          leftColumn: '',          // 主表列
+          rightColumn: '',         // 关联表列
+          matchType: 'exact'       // 匹配方式
+        }
+      ],
+      logicExpression: 'A',        // 逻辑表达式
+
+      // 兼容性：保留旧的单条件字段
+      matchConditions: [],
       primaryColumn: '',
       secondaryColumn: '',
       matchType: 'exact',
@@ -284,6 +388,24 @@ export default {
   },
   computed: {
     canPreview() {
+      // 支持新的分离式架构
+      if (this.filterConditions.length > 0 && this.filterConditions[0].leftColumn) {
+        // 检查所有条件是否已配置
+        const allConditionsValid = this.filterConditions.every(condition =>
+          condition.leftColumn && condition.rightColumn
+        )
+        // 检查逻辑表达式是否有效
+        const hasValidExpression = this.logicExpression && this.logicExpression.trim()
+
+        return (
+          this.primaryFileIndex !== null &&
+          this.secondaryFileIndex !== null &&
+          allConditionsValid &&
+          hasValidExpression
+        )
+      }
+
+      // 兼容旧模式
       return (
         this.primaryFileIndex !== null &&
         this.secondaryFileIndex !== null &&
@@ -291,11 +413,225 @@ export default {
         this.secondaryColumn
       )
     },
+
     canMerge() {
       return this.canPreview && this.uploadedFiles.length >= 2
+    },
+
+    // 获取有效的匹配条件（新架构）
+    effectiveFilterConditions() {
+      if (this.filterConditions.length > 0 && this.filterConditions[0].leftColumn) {
+        return this.filterConditions
+      }
+      return []
+    },
+
+    // 获取有效的逻辑表达式
+    effectiveLogicExpression() {
+      if (this.logicExpression && this.logicExpression.trim()) {
+        return this.logicExpression.trim()
+      }
+      // 如果没有表达式但有条件，默认用第一个条件ID
+      if (this.filterConditions.length > 0) {
+        return this.filterConditions[0].id
+      }
+      return ''
+    },
+
+    // 表达式验证
+    expressionValidation() {
+      const expression = this.logicExpression?.trim()
+      if (!expression) {
+        return { isValid: false, message: '请输入逻辑表达式' }
+      }
+
+      // 获取所有有效的条件ID
+      const validIds = this.filterConditions
+        .filter(c => c.leftColumn && c.rightColumn)
+        .map(c => c.id)
+
+      if (validIds.length === 0) {
+        return { isValid: false, message: '请先配置筛选条件' }
+      }
+
+      try {
+        // 简单的表达式验证
+        const result = this.validateExpression(expression, validIds)
+        return result
+      } catch (error) {
+        return { isValid: false, message: `表达式错误: ${error.message}` }
+      }
     }
   },
   methods: {
+    // 新的分离式架构方法
+    addFilterCondition() {
+      const newId = this.generateConditionId()
+      this.filterConditions.push({
+        id: newId,
+        name: `条件${newId}`,
+        leftColumn: '',
+        rightColumn: '',
+        matchType: 'exact'
+      })
+      this.updateLogicExpression()
+    },
+
+    removeFilterCondition(index) {
+      if (this.filterConditions.length > 1) {
+        const removedId = this.filterConditions[index].id
+        this.filterConditions.splice(index, 1)
+        // 从逻辑表达式中移除对应的条件ID
+        this.removeConditionFromExpression(removedId)
+        this.resetPreview()
+      }
+    },
+
+    generateConditionId() {
+      const usedIds = this.filterConditions.map(c => c.id)
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+      for (let letter of letters) {
+        if (!usedIds.includes(letter)) {
+          return letter
+        }
+      }
+      return `C${Date.now()}` // 超过26个条件时的备用方案
+    },
+
+    updateLogicExpression() {
+      // 如果只有一个条件，直接使用该条件ID
+      if (this.filterConditions.length === 1) {
+        this.logicExpression = this.filterConditions[0].id
+      }
+      // 如果添加了新条件，且当前表达式只有一个条件，自动添加AND连接
+      else if (this.filterConditions.length === 2 && this.logicExpression === this.filterConditions[0].id) {
+        this.logicExpression = `${this.filterConditions[0].id} AND ${this.filterConditions[1].id}`
+      }
+    },
+
+    removeConditionFromExpression(conditionId) {
+      // 简单的字符串替换，移除条件ID
+      // 这里可以后续升级为更智能的表达式解析
+      let expression = this.logicExpression
+
+      // 移除单独的条件ID
+      expression = expression.replace(new RegExp(`\\b${conditionId}\\b`, 'g'), '')
+
+      // 清理多余的AND/OR操作符
+      expression = expression.replace(/\s+(AND|OR)\s+(AND|OR)\s+/g, ' $1 ')
+      expression = expression.replace(/^\s*(AND|OR)\s+/, '')
+      expression = expression.replace(/\s+(AND|OR)\s*$/, '')
+      expression = expression.replace(/\(\s*\)/, '')
+      expression = expression.trim()
+
+      this.logicExpression = expression || (this.filterConditions.length > 0 ? this.filterConditions[0].id : '')
+    },
+
+    onFilterConditionChange() {
+      this.resetPreview()
+    },
+
+    onLogicExpressionChange() {
+      this.resetPreview()
+    },
+
+    // 插入内容到表达式
+    insertIntoExpression(text) {
+      const textarea = this.$refs.expressionInput || document.querySelector('.expression-input')
+      if (textarea) {
+        const start = textarea.selectionStart
+        const end = textarea.selectionEnd
+        const before = this.logicExpression.substring(0, start)
+        const after = this.logicExpression.substring(end)
+        this.logicExpression = before + text + after
+
+        // 恢复光标位置
+        this.$nextTick(() => {
+          textarea.focus()
+          textarea.setSelectionRange(start + text.length, start + text.length)
+        })
+      } else {
+        this.logicExpression += text
+      }
+      this.onLogicExpressionChange()
+    },
+
+    // 表达式验证方法
+    validateExpression(expression, validIds) {
+      // 移除所有空格
+      const cleanExpr = expression.replace(/\s+/g, '')
+
+      // 检查括号是否匹配
+      let parenthesesCount = 0
+      for (let char of cleanExpr) {
+        if (char === '(') parenthesesCount++
+        if (char === ')') parenthesesCount--
+        if (parenthesesCount < 0) {
+          throw new Error('括号不匹配')
+        }
+      }
+      if (parenthesesCount !== 0) {
+        throw new Error('括号不匹配')
+      }
+
+      // 先移除所有的 AND 和 OR 操作符，再提取条件ID
+      let tempExpr = cleanExpr
+        .replace(/AND/gi, '')
+        .replace(/OR/gi, '')
+        .replace(/[()]/g, '')
+
+      // 提取剩余的单个字母作为条件ID
+      const conditionPattern = /[A-Z]/g
+      const usedIds = tempExpr.match(conditionPattern) || []
+      const invalidIds = usedIds.filter(id => !validIds.includes(id))
+
+      if (invalidIds.length > 0) {
+        throw new Error(`未定义的条件: ${invalidIds.join(', ')}`)
+      }
+
+      // 验证基本语法结构（将表达式分词后验证）
+      const tokens = cleanExpr.replace(/[()]/g, ' $& ').split(/\s+/).filter(t => t)
+
+      for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i]
+        const prevToken = tokens[i - 1]
+        const nextToken = tokens[i + 1]
+
+        if (/^(AND|OR)$/i.test(token)) {
+          // 操作符前后必须有条件或括号
+          if (!prevToken || /^(AND|OR|\()$/i.test(prevToken)) {
+            throw new Error(`操作符 ${token} 前缺少条件`)
+          }
+          if (!nextToken || /^(AND|OR|\))$/i.test(nextToken)) {
+            throw new Error(`操作符 ${token} 后缺少条件`)
+          }
+        } else if (/^[A-Z]$/.test(token)) {
+          // 条件ID后面不能直接跟另一个条件ID
+          if (nextToken && /^[A-Z]$/.test(nextToken)) {
+            throw new Error(`条件 ${token} 和 ${nextToken} 之间缺少操作符`)
+          }
+        }
+      }
+
+      return { isValid: true, message: '表达式有效' }
+    },
+
+    // 兼容旧方法
+    addMatchCondition() {
+      // 重定向到新方法
+      this.addFilterCondition()
+    },
+
+    removeMatchCondition(index) {
+      // 重定向到新方法
+      this.removeFilterCondition(index)
+    },
+
+    onMatchConditionChange() {
+      // 重定向到新方法
+      this.onFilterConditionChange()
+    },
+
     handleFileUpload(event) {
       const files = Array.from(event.target.files)
       this.processFiles(files)
@@ -376,11 +712,33 @@ export default {
 
     onPrimaryFileChange() {
       this.primaryColumn = ''
+      // 清空多条件匹配配置
+      this.matchConditions = [{
+        leftColumn: '',
+        rightColumn: '',
+        matchType: 'exact',
+        operator: null
+      }]
       this.resetPreview()
     },
 
     onSecondaryFileChange() {
       this.secondaryColumn = ''
+      // 清空多条件匹配配置
+      this.matchConditions = [{
+        leftColumn: '',
+        rightColumn: '',
+        matchType: 'exact',
+        operator: null
+      }]
+      this.resetPreview()
+    },
+
+    onPrimaryColumnChange() {
+      this.resetPreview()
+    },
+
+    onSecondaryColumnChange() {
       this.resetPreview()
     },
 
@@ -455,6 +813,253 @@ export default {
       const primaryHeaders = primaryData[0]
       const secondaryHeaders = secondaryData[0]
 
+      // 新架构：使用分离式条件匹配
+      if (this.effectiveFilterConditions.length > 0) {
+        return this.mergeWithComplexConditions(primaryData, secondaryData, primaryHeaders, secondaryHeaders, primaryFile.name, secondaryFile.name, isPreview)
+      }
+
+      // 兼容旧架构：使用单一匹配条件
+      if (!this.primaryColumn || !this.secondaryColumn) {
+        throw new Error('请选择匹配列')
+      }
+
+      return this.mergeWithSimpleCondition(primaryData, secondaryData, primaryHeaders, secondaryHeaders, primaryFile.name, secondaryFile.name, isPreview)
+    },
+
+    // 新的复杂条件匹配方法
+    mergeWithComplexConditions(primaryData, secondaryData, primaryHeaders, secondaryHeaders, primaryFileName, secondaryFileName, isPreview) {
+      // 创建合并后的列头
+      const headerResult = this.createMergedHeaders(primaryHeaders, secondaryHeaders, primaryFileName, secondaryFileName)
+      const mergedHeaders = headerResult.flat
+      const headerStructure = headerResult.structure
+
+      // 为所有条件创建次要文件的查找映射
+      const secondaryMaps = new Map()
+
+      for (const condition of this.filterConditions) {
+        if (!condition.rightColumn) continue
+
+        const secondaryColumnIndex = secondaryHeaders.indexOf(condition.rightColumn)
+        if (secondaryColumnIndex === -1) continue
+
+        const conditionMap = new Map()
+        for (let i = 1; i < secondaryData.length; i++) {
+          const row = secondaryData[i]
+          const keyValue = row[secondaryColumnIndex]
+          if (keyValue !== undefined && keyValue !== null && keyValue !== '') {
+            const key = this.normalizeMatchValue(keyValue)
+            if (!conditionMap.has(key)) {
+              conditionMap.set(key, [])
+            }
+            conditionMap.get(key).push({ row: row, index: i })
+          }
+        }
+
+        secondaryMaps.set(condition.id, conditionMap)
+      }
+
+      const mergedData = [mergedHeaders]
+      const usedSecondaryIndices = new Set()
+      let totalMatchedRows = 0
+      let primaryRowsWithMatches = 0
+      let primaryRowsWithoutMatches = 0
+
+      // 处理主文件数据
+      for (let i = 1; i < primaryData.length; i++) {
+        const primaryRow = primaryData[i]
+
+        // 使用新的表达式匹配逻辑
+        const matchingSecondaryItems = this.evaluateLogicExpressionForRow(
+          this.effectiveLogicExpression,
+          primaryRow,
+          primaryHeaders,
+          secondaryHeaders,
+          secondaryMaps
+        )
+
+        if (matchingSecondaryItems.length > 0) {
+          primaryRowsWithMatches++
+          matchingSecondaryItems.forEach((item) => {
+            mergedData.push(this.createMergedRow(primaryRow, item.row, mergedHeaders, primaryHeaders, secondaryHeaders))
+            totalMatchedRows++
+            usedSecondaryIndices.add(item.index)
+          })
+        } else {
+          if (this.selectedJoinType === 'left' || this.selectedJoinType === 'outer') {
+            mergedData.push(this.createMergedRow(primaryRow, null, mergedHeaders, primaryHeaders, secondaryHeaders))
+            primaryRowsWithoutMatches++
+          }
+        }
+      }
+
+      // 处理右连接和外连接中未匹配的次要文件数据
+      let unprocessedSecondaryCount = 0
+      if (this.selectedJoinType === 'right' || this.selectedJoinType === 'outer') {
+        for (let i = 1; i < secondaryData.length; i++) {
+          if (!usedSecondaryIndices.has(i)) {
+            const secondaryRow = secondaryData[i]
+            mergedData.push(this.createMergedRow(null, secondaryRow, mergedHeaders, primaryHeaders, secondaryHeaders))
+            unprocessedSecondaryCount++
+          }
+        }
+      }
+
+      return {
+        data: isPreview ? mergedData.slice(0, 11) : mergedData,
+        columns: mergedHeaders,
+        headerStructure: headerStructure,
+        statistics: {
+          joinType: this.selectedJoinType,
+          primaryRows: primaryData.length - 1,
+          secondaryRows: secondaryData.length - 1,
+          matchedRows: totalMatchedRows,
+          primaryRowsWithMatches: primaryRowsWithMatches,
+          primaryRowsWithoutMatches: primaryRowsWithoutMatches,
+          unprocessedSecondaryRows: unprocessedSecondaryCount,
+          totalResultRows: mergedData.length - 1
+        }
+      }
+    },
+
+    // 为单行计算表达式的方法
+    evaluateLogicExpressionForRow(expression, primaryRow, primaryHeaders, secondaryHeaders, secondaryMaps) {
+      if (!expression || !expression.trim()) {
+        return []
+      }
+
+      try {
+        let evaluatedExpression = expression.trim()
+        const conditionResults = new Map() // 存储每个条件的匹配结果
+
+        // 替换条件ID为实际的匹配结果
+        for (const condition of this.filterConditions) {
+          if (!condition.leftColumn || !condition.rightColumn) {
+            evaluatedExpression = evaluatedExpression.replace(new RegExp(`\\b${condition.id}\\b`, 'g'), 'false')
+            conditionResults.set(condition.id, [])
+            continue
+          }
+
+          const primaryColumnIndex = primaryHeaders.indexOf(condition.leftColumn)
+          if (primaryColumnIndex === -1) {
+            evaluatedExpression = evaluatedExpression.replace(new RegExp(`\\b${condition.id}\\b`, 'g'), 'false')
+            conditionResults.set(condition.id, [])
+            continue
+          }
+
+          const primaryValue = primaryRow[primaryColumnIndex]
+          if (primaryValue === undefined || primaryValue === null || primaryValue === '') {
+            evaluatedExpression = evaluatedExpression.replace(new RegExp(`\\b${condition.id}\\b`, 'g'), 'false')
+            conditionResults.set(condition.id, [])
+            continue
+          }
+
+          const normalizedPrimaryValue = this.normalizeMatchValue(primaryValue)
+          const conditionMap = secondaryMaps.get(condition.id)
+          const matches = this.findMatchesByConditionMap(normalizedPrimaryValue, conditionMap, condition)
+
+          // 存储每个条件的匹配结果
+          conditionResults.set(condition.id, matches)
+
+          // 替换条件ID为布尔值
+          evaluatedExpression = evaluatedExpression.replace(
+            new RegExp(`\\b${condition.id}\\b`, 'g'),
+            matches.length > 0 ? 'true' : 'false'
+          )
+        }
+
+        // 计算布尔表达式
+        const result = this.evaluateBooleanExpression(evaluatedExpression)
+
+        if (result) {
+          // 如果表达式为真，需要根据表达式逻辑来组合匹配结果
+          return this.combineMatchesByExpression(expression.trim(), conditionResults)
+        }
+
+        return []
+      } catch (error) {
+        console.error('表达式计算错误:', error)
+        return []
+      }
+    },
+
+    // 根据表达式逻辑组合匹配结果
+    combineMatchesByExpression(expression, conditionResults) {
+      // 简化处理：对于复杂表达式，返回所有条件的交集
+      // 这是一个简化的实现，复杂的表达式解析需要更sophisticated的逻辑
+
+      // 获取表达式中使用的所有条件ID
+      const usedConditionIds = []
+      for (const [conditionId, matches] of conditionResults) {
+        if (expression.includes(conditionId) && matches.length > 0) {
+          usedConditionIds.push(conditionId)
+        }
+      }
+
+      if (usedConditionIds.length === 0) {
+        return []
+      }
+
+      // 如果只有一个条件或者表达式只包含OR，返回所有匹配的记录
+      if (usedConditionIds.length === 1 || expression.includes(' OR ')) {
+        const allMatches = new Set()
+        usedConditionIds.forEach(conditionId => {
+          const matches = conditionResults.get(conditionId) || []
+          matches.forEach(match => allMatches.add(match))
+        })
+        return Array.from(allMatches)
+      }
+
+      // 如果是AND逻辑，返回交集
+      if (expression.includes(' AND ')) {
+        let intersection = conditionResults.get(usedConditionIds[0]) || []
+
+        for (let i = 1; i < usedConditionIds.length; i++) {
+          const currentMatches = conditionResults.get(usedConditionIds[i]) || []
+          intersection = intersection.filter(match1 =>
+            currentMatches.some(match2 => match1.index === match2.index)
+          )
+        }
+
+        return intersection
+      }
+
+      // 默认返回第一个条件的结果
+      return conditionResults.get(usedConditionIds[0]) || []
+    },
+
+    // 根据条件在指定的映射中查找匹配
+    findMatchesByConditionMap(normalizedPrimaryValue, conditionMap, condition) {
+      if (!conditionMap) return []
+
+      const matches = []
+      for (const [mapKey, items] of conditionMap) {
+        let isMatch = false
+
+        switch (condition.matchType) {
+          case 'exact':
+            isMatch = mapKey === normalizedPrimaryValue
+            break
+          case 'mainContainsSecondary':
+            isMatch = normalizedPrimaryValue.includes(mapKey)
+            break
+          case 'startsWith':
+            isMatch = mapKey.startsWith(normalizedPrimaryValue)
+            break
+          case 'endsWith':
+            isMatch = mapKey.endsWith(normalizedPrimaryValue)
+            break
+        }
+
+        if (isMatch) {
+          matches.push(...items)
+        }
+      }
+
+      return matches
+    },
+
+    // 兼容旧的单一条件匹配方法
+    mergeWithSimpleCondition(primaryData, secondaryData, primaryHeaders, secondaryHeaders, primaryFileName, secondaryFileName, isPreview) {
       const primaryColumnIndex = primaryHeaders.indexOf(this.primaryColumn)
       const secondaryColumnIndex = secondaryHeaders.indexOf(this.secondaryColumn)
 
@@ -462,8 +1067,8 @@ export default {
         throw new Error('找不到指定的匹配列')
       }
 
-      // 创建合并后的列头 - 新逻辑
-      const headerResult = this.createMergedHeaders(primaryHeaders, secondaryHeaders, primaryFile.name, secondaryFile.name)
+      // 创建合并后的列头
+      const headerResult = this.createMergedHeaders(primaryHeaders, secondaryHeaders, primaryFileName, secondaryFileName)
       const mergedHeaders = headerResult.flat
       const headerStructure = headerResult.structure
 
@@ -481,40 +1086,21 @@ export default {
         }
       }
 
-      console.log('次要文件映射调试:', {
-        secondaryMapSize: secondaryMap.size,
-        secondaryMapKeys: Array.from(secondaryMap.keys()).slice(0, 10), // 只显示前10个key
-        totalSecondaryRows: secondaryData.length - 1,
-        sampleMappingCounts: Array.from(secondaryMap.entries()).slice(0, 5).map(([key, items]) => ({
-          key: key,
-          matchCount: items.length
-        }))
-      })
-
       const mergedData = [mergedHeaders]
-      const processedSecondaryKeys = new Set()
-      const usedSecondaryIndices = new Set() // 实时追踪已使用的次要文件行索引
-      let totalMatchedRows = 0  // 总的匹配生成行数
-      let primaryRowsWithMatches = 0  // 主表中有匹配的行数
-      let primaryRowsWithoutMatches = 0  // 主表中无匹配的行数
+      const usedSecondaryIndices = new Set()
+      let totalMatchedRows = 0
+      let primaryRowsWithMatches = 0
+      let primaryRowsWithoutMatches = 0
 
       // 处理主文件数据
       for (let i = 1; i < primaryData.length; i++) {
         const primaryRow = primaryData[i]
         const primaryKeyValue = primaryRow[primaryColumnIndex]
 
-        if (i <= 3) { // 只打印前3行的详细信息，避免日志过多
-          console.log(`处理主文件第${i}行, 匹配值: "${primaryKeyValue}"`)
-        }
-
         if (primaryKeyValue === undefined || primaryKeyValue === null || primaryKeyValue === '') {
-          // 主表匹配列为空的情况
           if (this.selectedJoinType === 'left' || this.selectedJoinType === 'outer') {
             mergedData.push(this.createMergedRow(primaryRow, null, mergedHeaders, primaryHeaders, secondaryHeaders))
             primaryRowsWithoutMatches++
-            if (i <= 3) console.log(`  -> 添加空匹配主表行 (left/outer连接)`)
-          } else {
-            if (i <= 3) console.log(`  -> 跳过空匹配主表行 (inner/right连接)`)
           }
           continue
         }
@@ -522,86 +1108,32 @@ export default {
         const normalizedKey = this.normalizeMatchValue(primaryKeyValue)
         const matchingSecondaryItems = this.findMatches(normalizedKey, secondaryMap)
 
-        if (i <= 3) {
-          console.log(`第${i}行匹配结果: 原值="${primaryKeyValue}", 标准化="${normalizedKey}", 匹配到${matchingSecondaryItems.length}条记录`)
-          if (matchingSecondaryItems.length > 0) {
-            console.log('匹配的记录:', matchingSecondaryItems.slice(0, 2)) // 只显示前2条
-          }
-        }
-
         if (matchingSecondaryItems.length > 0) {
-          // 有匹配的情况
           primaryRowsWithMatches++
-          matchingSecondaryItems.forEach((item, itemIndex) => {
+          matchingSecondaryItems.forEach((item) => {
             mergedData.push(this.createMergedRow(primaryRow, item.row, mergedHeaders, primaryHeaders, secondaryHeaders))
             totalMatchedRows++
-
-            // 实时标记已使用的次要文件行索引
             usedSecondaryIndices.add(item.index)
-
-            if (i <= 3 && itemIndex < 2) {
-              console.log(`  -> 创建匹配合并行${mergedData.length - 1}: 主表第${i}行 + 关联表第${item.index}行，已标记次要文件行${item.index}为已使用`)
-            }
           })
-          processedSecondaryKeys.add(normalizedKey)
         } else {
-          // 无匹配的情况
           if (this.selectedJoinType === 'left' || this.selectedJoinType === 'outer') {
             mergedData.push(this.createMergedRow(primaryRow, null, mergedHeaders, primaryHeaders, secondaryHeaders))
             primaryRowsWithoutMatches++
-            if (i <= 3) console.log(`  -> 添加无匹配主表行 (left/outer连接)`)
-          } else {
-            if (i <= 3) console.log(`  -> 跳过无匹配主表行 (inner/right连接)`)
           }
         }
       }
 
       // 处理右连接和外连接中未匹配的次要文件数据
       let unprocessedSecondaryCount = 0
-
       if (this.selectedJoinType === 'right' || this.selectedJoinType === 'outer') {
-        console.log('次要文件使用情况:', {
-          totalSecondaryRows: secondaryData.length - 1,
-          usedSecondaryIndices: usedSecondaryIndices.size,
-          unusedCount: (secondaryData.length - 1) - usedSecondaryIndices.size,
-          sampleUsedIndices: Array.from(usedSecondaryIndices).slice(0, 5)
-        })
-
-        // 添加未被使用的次要文件行
         for (let i = 1; i < secondaryData.length; i++) {
           if (!usedSecondaryIndices.has(i)) {
             const secondaryRow = secondaryData[i]
             mergedData.push(this.createMergedRow(null, secondaryRow, mergedHeaders, primaryHeaders, secondaryHeaders))
             unprocessedSecondaryCount++
-
-            if (unprocessedSecondaryCount <= 3) {
-              console.log(`添加未匹配的次要文件第${i}行`)
-            }
           }
         }
       }
-
-      // 强制检查结果合理性
-      const actualTotal = mergedData.length - 1
-      const expectedMax = primaryData.length - 1 + secondaryData.length - 1
-
-      if (actualTotal === expectedMax) {
-        console.error('🚨 检测到可能的重复数据问题!')
-        console.error('实际结果行数等于两表行数之和，这在大多数情况下是错误的')
-      }
-
-      console.log('合并结果详细调试:', {
-        joinType: this.selectedJoinType,
-        primaryRows: primaryData.length - 1,
-        secondaryRows: secondaryData.length - 1,
-        primaryRowsWithMatches: primaryRowsWithMatches,
-        primaryRowsWithoutMatches: primaryRowsWithoutMatches,
-        totalMatchedRows: totalMatchedRows,
-        unprocessedSecondaryRows: unprocessedSecondaryCount,
-        totalResultRows: actualTotal,
-        possibleDuplication: actualTotal === expectedMax,
-        isPreview: isPreview
-      })
 
       return {
         data: isPreview ? mergedData.slice(0, 11) : mergedData,
@@ -643,6 +1175,111 @@ export default {
       }
     },
 
+    // 新的表达式解析和匹配方法
+    evaluateLogicExpression(expression, primaryRow, secondaryMap, primaryHeaders, secondaryHeaders) {
+      if (!expression || !expression.trim()) {
+        return []
+      }
+
+      try {
+        // 替换条件ID为实际的匹配结果
+        let evaluatedExpression = expression.trim()
+
+        for (const condition of this.filterConditions) {
+          if (!condition.leftColumn || !condition.rightColumn) continue
+
+          const primaryColumnIndex = primaryHeaders.indexOf(condition.leftColumn)
+          const secondaryColumnIndex = secondaryHeaders.findIndex(h => h === condition.rightColumn)
+
+          if (primaryColumnIndex === -1) continue
+
+          const primaryValue = primaryRow[primaryColumnIndex]
+          if (primaryValue === undefined || primaryValue === null || primaryValue === '') {
+            // 主表值为空时，条件为false
+            evaluatedExpression = evaluatedExpression.replace(new RegExp(`\\b${condition.id}\\b`, 'g'), 'false')
+            continue
+          }
+
+          const normalizedPrimaryValue = this.normalizeMatchValue(primaryValue)
+          const matches = this.findMatchesByCondition(normalizedPrimaryValue, secondaryMap, condition, secondaryColumnIndex)
+
+          // 将条件ID替换为布尔值
+          evaluatedExpression = evaluatedExpression.replace(
+            new RegExp(`\\b${condition.id}\\b`, 'g'),
+            matches.length > 0 ? 'true' : 'false'
+          )
+        }
+
+        // 计算布尔表达式
+        const result = this.evaluateBooleanExpression(evaluatedExpression)
+
+        if (result) {
+          // 如果表达式为真，收集所有匹配的记录
+          return this.collectAllMatches(primaryRow, primaryHeaders, secondaryHeaders, secondaryMap)
+        }
+
+        return []
+      } catch (error) {
+        console.error('表达式计算错误:', error)
+        return []
+      }
+    },
+
+    // 根据单个条件查找匹配
+    findMatchesByCondition(normalizedPrimaryValue, secondaryMap, condition, secondaryColumnIndex) {
+      const matches = []
+
+      for (const [mapKey, items] of secondaryMap) {
+        let isMatch = false
+
+        switch (condition.matchType) {
+          case 'exact':
+            isMatch = mapKey === normalizedPrimaryValue
+            break
+          case 'mainContainsSecondary':
+            isMatch = normalizedPrimaryValue.includes(mapKey)
+            break
+          case 'startsWith':
+            isMatch = mapKey.startsWith(normalizedPrimaryValue)
+            break
+          case 'endsWith':
+            isMatch = mapKey.endsWith(normalizedPrimaryValue)
+            break
+        }
+
+        if (isMatch) {
+          matches.push(...items)
+        }
+      }
+
+      return matches
+    },
+
+    // 收集所有满足条件的匹配记录
+    collectAllMatches(primaryRow, primaryHeaders, secondaryHeaders, secondaryMap) {
+      const allMatches = new Set()
+
+      for (const condition of this.filterConditions) {
+        if (!condition.leftColumn || !condition.rightColumn) continue
+
+        const primaryColumnIndex = primaryHeaders.indexOf(condition.leftColumn)
+        const secondaryColumnIndex = secondaryHeaders.findIndex(h => h === condition.rightColumn)
+
+        if (primaryColumnIndex === -1) continue
+
+        const primaryValue = primaryRow[primaryColumnIndex]
+        if (primaryValue === undefined || primaryValue === null || primaryValue === '') continue
+
+        const normalizedPrimaryValue = this.normalizeMatchValue(primaryValue)
+        const matches = this.findMatchesByCondition(normalizedPrimaryValue, secondaryMap, condition, secondaryColumnIndex)
+
+        matches.forEach(match => allMatches.add(match))
+      }
+
+      return Array.from(allMatches)
+    },
+
+    // 兼容旧的 findMatches 方法
     findMatches(normalizedKey, secondaryMap) {
       const matches = []
 
@@ -670,6 +1307,30 @@ export default {
       }
 
       return matches
+    },
+
+    // 简单的布尔表达式计算器
+    evaluateBooleanExpression(expression) {
+      try {
+        // 安全的布尔表达式计算
+        // 只允许 true, false, AND, OR, 括号
+        const sanitized = expression
+          .replace(/\bAND\b/gi, '&&')
+          .replace(/\bOR\b/gi, '||')
+          .replace(/[^\s\(\)&|truefals0-9]/g, '') // 移除非法字符
+
+        // 检查处理后的表达式是否只包含允许的字符
+        if (!/^[\s\(\)&|truefals0-9]*$/.test(sanitized)) {
+          console.warn('表达式包含不安全字符:', sanitized)
+          return false
+        }
+
+        // 使用 Function 构造器安全计算
+        return new Function('return ' + sanitized)()
+      } catch (error) {
+        console.error('布尔表达式计算错误:', error)
+        return false
+      }
     },
 
     createMergedHeaders(primaryHeaders, secondaryHeaders, primaryFileName, secondaryFileName) {
@@ -1110,6 +1771,466 @@ export default {
 .column-mapping h4 {
   color: #2c3e50;
   margin-bottom: 15px;
+}
+
+/* 多条件匹配构建器样式 */
+.match-conditions-builder {
+  background: #f8f9fa;
+  border: 1px solid #e9ecef;
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.condition-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  margin-bottom: 15px;
+  flex-wrap: wrap;
+}
+
+.logic-operator {
+  display: flex;
+  align-items: center;
+  min-width: 80px;
+}
+
+.operator-select {
+  background: #3498db;
+  color: white;
+  border: 1px solid #2980b9;
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.condition-config {
+  display: flex;
+  align-items: flex-end;
+  gap: 15px;
+  flex: 1;
+  flex-wrap: wrap;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 15px;
+}
+
+.column-selector {
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+}
+
+.column-selector label {
+  margin-bottom: 5px;
+  font-size: 12px;
+  color: #666;
+  font-weight: 500;
+}
+
+.column-select {
+  padding: 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 13px;
+  min-width: 160px;
+}
+
+.match-type-selector {
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+}
+
+.match-type-selector label {
+  margin-bottom: 5px;
+  font-size: 12px;
+  color: #666;
+  font-weight: 500;
+}
+
+.match-type-select {
+  padding: 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 13px;
+  min-width: 140px;
+}
+
+.condition-actions {
+  display: flex;
+  align-items: flex-end;
+}
+
+.remove-condition-btn {
+  background: #e74c3c;
+  color: white;
+  border: none;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.3s;
+}
+
+.remove-condition-btn:hover {
+  background: #c0392b;
+}
+
+.add-condition-section {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #e9ecef;
+}
+
+.add-condition-btn {
+  background: #27ae60;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 10px 16px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color 0.3s;
+}
+
+.add-condition-btn:hover:not(:disabled) {
+  background: #219a52;
+}
+
+.add-condition-btn:disabled {
+  background: #bdc3c7;
+  cursor: not-allowed;
+}
+
+.condition-limit-hint {
+  font-size: 12px;
+  color: #666;
+  font-style: italic;
+}
+
+/* 上下布局架构样式 */
+.vertical-match-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 400px;
+  background: #f8f9fa;
+  border: 1px solid #e9ecef;
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.conditions-panel {
+  background: white;
+  border-radius: 6px;
+  border: 1px solid #ddd;
+  padding: 15px;
+}
+
+.logic-panel {
+  background: white;
+  border-radius: 6px;
+  border: 1px solid #ddd;
+  padding: 15px;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eee;
+}
+
+.panel-header h6 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2c3e50;
+}
+
+.expression-help {
+  font-size: 11px;
+  color: #666;
+}
+
+.conditions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.condition-item {
+  background: #f8f9fa;
+  border: 1px solid #e9ecef;
+  border-radius: 6px;
+  padding: 12px;
+}
+
+.condition-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.condition-id {
+  background: #3498db;
+  color: white;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+  flex-shrink: 0;
+}
+
+.condition-name {
+  flex: 1;
+  padding: 4px 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.condition-config {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 15px;
+}
+
+.config-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.config-row label {
+  min-width: 70px;
+  font-size: 12px;
+  color: #666;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.column-select, .match-type-select {
+  flex: 1;
+  min-width: 120px;
+  padding: 6px 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.remove-condition-btn {
+  background: #e74c3c;
+  color: white;
+  border: none;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.remove-condition-btn:hover {
+  background: #c0392b;
+}
+
+.add-condition-btn {
+  background: #27ae60;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.add-condition-btn:hover:not(:disabled) {
+  background: #219a52;
+}
+
+.add-condition-btn:disabled {
+  background: #bdc3c7;
+  cursor: not-allowed;
+}
+
+.expression-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.expression-input {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: 'Courier New', monospace;
+  resize: vertical;
+  min-height: 60px;
+}
+
+.expression-shortcuts {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.expr-btn {
+  background: #95a5a6;
+  color: white;
+  border: none;
+  border-radius: 3px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.expr-btn:hover {
+  background: #7f8c8d;
+}
+
+.available-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.available-conditions small {
+  font-size: 11px;
+  color: #666;
+  margin-right: 5px;
+}
+
+.condition-tag {
+  background: #3498db;
+  color: white;
+  padding: 3px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.condition-tag:hover {
+  background: #2980b9;
+}
+
+.condition-tag.incomplete {
+  background: #bdc3c7;
+  cursor: not-allowed;
+}
+
+.expression-validation {
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.expression-validation .valid {
+  color: #27ae60;
+  background: #d5f4e6;
+  border: 1px solid #27ae60;
+}
+
+.expression-validation .invalid {
+  color: #e74c3c;
+  background: #ffeaa7;
+  border: 1px solid #e74c3c;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .vertical-match-builder {
+    gap: 15px;
+  }
+
+  .config-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .config-row label {
+    min-width: auto;
+    margin-bottom: 3px;
+  }
+
+  .column-select, .match-type-select {
+    min-width: auto;
+    width: 100%;
+  }
+}
+.legacy-match-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 15px;
+  align-items: end;
+  background: #fff8dc;
+  border: 1px solid #f0e68c;
+  border-radius: 6px;
+  padding: 15px;
+}
+
+.legacy-match-row .column-selector {
+  display: flex;
+  flex-direction: column;
+}
+
+.legacy-match-row .match-type {
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .condition-config {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .condition-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .logic-operator {
+    justify-content: center;
+  }
+
+  .legacy-match-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
 }
 
 .mapping-config {
