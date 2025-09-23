@@ -151,7 +151,11 @@
             <span class="stat-item">主表: {{ mergeStatistics.primaryRows }}行</span>
             <span class="stat-item">关联表: {{ mergeStatistics.secondaryRows }}行</span>
             <span class="stat-item">匹配: {{ mergeStatistics.matchedRows }}行</span>
-            <span class="stat-item">结果: {{ mergeStatistics.totalResultRows }}行</span>
+            <span class="stat-item"
+                  :class="{ 'warning': mergeStatistics.totalResultRows > Math.max(mergeStatistics.primaryRows, mergeStatistics.secondaryRows) }">
+              结果: {{ mergeStatistics.totalResultRows }}行
+            </span>
+            <span class="stat-item">{{ mergeStatistics.joinType }}连接</span>
           </div>
         </div>
 
@@ -479,26 +483,38 @@ export default {
 
       console.log('次要文件映射调试:', {
         secondaryMapSize: secondaryMap.size,
-        secondaryMapKeys: Array.from(secondaryMap.keys()),
-        totalSecondaryRows: secondaryData.length - 1
+        secondaryMapKeys: Array.from(secondaryMap.keys()).slice(0, 10), // 只显示前10个key
+        totalSecondaryRows: secondaryData.length - 1,
+        sampleMappingCounts: Array.from(secondaryMap.entries()).slice(0, 5).map(([key, items]) => ({
+          key: key,
+          matchCount: items.length
+        }))
       })
 
       const mergedData = [mergedHeaders]
       const processedSecondaryKeys = new Set()
-      let matchCount = 0
-      let noMatchCount = 0
+      const usedSecondaryIndices = new Set() // 实时追踪已使用的次要文件行索引
+      let totalMatchedRows = 0  // 总的匹配生成行数
+      let primaryRowsWithMatches = 0  // 主表中有匹配的行数
+      let primaryRowsWithoutMatches = 0  // 主表中无匹配的行数
 
       // 处理主文件数据
       for (let i = 1; i < primaryData.length; i++) {
         const primaryRow = primaryData[i]
         const primaryKeyValue = primaryRow[primaryColumnIndex]
 
-        console.log(`处理主文件第${i}行, 匹配值: ${primaryKeyValue}`)
+        if (i <= 3) { // 只打印前3行的详细信息，避免日志过多
+          console.log(`处理主文件第${i}行, 匹配值: "${primaryKeyValue}"`)
+        }
 
         if (primaryKeyValue === undefined || primaryKeyValue === null || primaryKeyValue === '') {
+          // 主表匹配列为空的情况
           if (this.selectedJoinType === 'left' || this.selectedJoinType === 'outer') {
             mergedData.push(this.createMergedRow(primaryRow, null, mergedHeaders, primaryHeaders, secondaryHeaders))
-            noMatchCount++
+            primaryRowsWithoutMatches++
+            if (i <= 3) console.log(`  -> 添加空匹配主表行 (left/outer连接)`)
+          } else {
+            if (i <= 3) console.log(`  -> 跳过空匹配主表行 (inner/right连接)`)
           }
           continue
         }
@@ -506,48 +522,84 @@ export default {
         const normalizedKey = this.normalizeMatchValue(primaryKeyValue)
         const matchingSecondaryItems = this.findMatches(normalizedKey, secondaryMap)
 
-        console.log(`匹配到${matchingSecondaryItems.length}条次要文件数据`)
+        if (i <= 3) {
+          console.log(`第${i}行匹配结果: 原值="${primaryKeyValue}", 标准化="${normalizedKey}", 匹配到${matchingSecondaryItems.length}条记录`)
+          if (matchingSecondaryItems.length > 0) {
+            console.log('匹配的记录:', matchingSecondaryItems.slice(0, 2)) // 只显示前2条
+          }
+        }
 
         if (matchingSecondaryItems.length > 0) {
           // 有匹配的情况
-          matchingSecondaryItems.forEach(item => {
+          primaryRowsWithMatches++
+          matchingSecondaryItems.forEach((item, itemIndex) => {
             mergedData.push(this.createMergedRow(primaryRow, item.row, mergedHeaders, primaryHeaders, secondaryHeaders))
-            matchCount++
+            totalMatchedRows++
+
+            // 实时标记已使用的次要文件行索引
+            usedSecondaryIndices.add(item.index)
+
+            if (i <= 3 && itemIndex < 2) {
+              console.log(`  -> 创建匹配合并行${mergedData.length - 1}: 主表第${i}行 + 关联表第${item.index}行，已标记次要文件行${item.index}为已使用`)
+            }
           })
           processedSecondaryKeys.add(normalizedKey)
         } else {
           // 无匹配的情况
           if (this.selectedJoinType === 'left' || this.selectedJoinType === 'outer') {
             mergedData.push(this.createMergedRow(primaryRow, null, mergedHeaders, primaryHeaders, secondaryHeaders))
-            noMatchCount++
+            primaryRowsWithoutMatches++
+            if (i <= 3) console.log(`  -> 添加无匹配主表行 (left/outer连接)`)
+          } else {
+            if (i <= 3) console.log(`  -> 跳过无匹配主表行 (inner/right连接)`)
           }
         }
       }
 
       // 处理右连接和外连接中未匹配的次要文件数据
       let unprocessedSecondaryCount = 0
+
       if (this.selectedJoinType === 'right' || this.selectedJoinType === 'outer') {
-        for (const [key, secondaryItems] of secondaryMap) {
-          if (!processedSecondaryKeys.has(key)) {
-            secondaryItems.forEach(item => {
-              mergedData.push(this.createMergedRow(null, item.row, mergedHeaders, primaryHeaders, secondaryHeaders))
-              unprocessedSecondaryCount++
-            })
+        console.log('次要文件使用情况:', {
+          totalSecondaryRows: secondaryData.length - 1,
+          usedSecondaryIndices: usedSecondaryIndices.size,
+          unusedCount: (secondaryData.length - 1) - usedSecondaryIndices.size,
+          sampleUsedIndices: Array.from(usedSecondaryIndices).slice(0, 5)
+        })
+
+        // 添加未被使用的次要文件行
+        for (let i = 1; i < secondaryData.length; i++) {
+          if (!usedSecondaryIndices.has(i)) {
+            const secondaryRow = secondaryData[i]
+            mergedData.push(this.createMergedRow(null, secondaryRow, mergedHeaders, primaryHeaders, secondaryHeaders))
+            unprocessedSecondaryCount++
+
+            if (unprocessedSecondaryCount <= 3) {
+              console.log(`添加未匹配的次要文件第${i}行`)
+            }
           }
         }
       }
 
-      console.log('合并结果调试:', {
+      // 强制检查结果合理性
+      const actualTotal = mergedData.length - 1
+      const expectedMax = primaryData.length - 1 + secondaryData.length - 1
+
+      if (actualTotal === expectedMax) {
+        console.error('🚨 检测到可能的重复数据问题!')
+        console.error('实际结果行数等于两表行数之和，这在大多数情况下是错误的')
+      }
+
+      console.log('合并结果详细调试:', {
         joinType: this.selectedJoinType,
         primaryRows: primaryData.length - 1,
         secondaryRows: secondaryData.length - 1,
-        matchedRows: matchCount,
-        noMatchRows: noMatchCount,
+        primaryRowsWithMatches: primaryRowsWithMatches,
+        primaryRowsWithoutMatches: primaryRowsWithoutMatches,
+        totalMatchedRows: totalMatchedRows,
         unprocessedSecondaryRows: unprocessedSecondaryCount,
-        totalResultRows: mergedData.length - 1,
-        expectedRows: this.calculateExpectedRows(primaryData.length - 1, secondaryData.length - 1, matchCount),
-        headers: mergedHeaders,
-        headerStructure: headerStructure,
+        totalResultRows: actualTotal,
+        possibleDuplication: actualTotal === expectedMax,
         isPreview: isPreview
       })
 
@@ -559,8 +611,9 @@ export default {
           joinType: this.selectedJoinType,
           primaryRows: primaryData.length - 1,
           secondaryRows: secondaryData.length - 1,
-          matchedRows: matchCount,
-          noMatchRows: noMatchCount,
+          matchedRows: totalMatchedRows,
+          primaryRowsWithMatches: primaryRowsWithMatches,
+          primaryRowsWithoutMatches: primaryRowsWithoutMatches,
           unprocessedSecondaryRows: unprocessedSecondaryCount,
           totalResultRows: mergedData.length - 1
         }
@@ -1166,6 +1219,12 @@ export default {
   border-radius: 4px;
   border: 1px solid #bde0ff;
   font-weight: 500;
+}
+
+.stat-item.warning {
+  background: #fff3cd;
+  color: #856404;
+  border-color: #ffeaa7;
 }
 
 .preview-btn {
