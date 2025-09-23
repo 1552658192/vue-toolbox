@@ -34,9 +34,15 @@ const predefinedCategories = [
   },
   {
     id: 'dev',
-    name: '开发工具', 
+    name: '开发工具',
     icon: '⚙️',
     description: '开发辅助、代码生成等开发工具'
+  },
+  {
+    id: 'office',
+    name: '办公工具',
+    icon: '📊',
+    description: 'Excel处理、文档管理等办公相关工具'
   }
 ]
 
