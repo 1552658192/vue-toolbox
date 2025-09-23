@@ -145,8 +145,14 @@
             {{ isGeneratingPreview ? '生成预览中...' : '生成预览' }}
           </button>
           <span v-if="previewData && previewData.length > 0" class="preview-info">
-            预览前{{ Math.min(10, previewData.length) }}行，共{{ previewData.length }}行数据
+            预览前{{ Math.min(10, previewData.length - 1) }}行，共{{ previewData.length - 1 }}行数据
           </span>
+          <div v-if="mergeStatistics" class="merge-statistics">
+            <span class="stat-item">主表: {{ mergeStatistics.primaryRows }}行</span>
+            <span class="stat-item">关联表: {{ mergeStatistics.secondaryRows }}行</span>
+            <span class="stat-item">匹配: {{ mergeStatistics.matchedRows }}行</span>
+            <span class="stat-item">结果: {{ mergeStatistics.totalResultRows }}行</span>
+          </div>
         </div>
 
         <div v-if="previewData && previewData.length > 0" class="preview-table-container">
@@ -241,6 +247,7 @@ export default {
       previewData: null,
       previewColumns: [],
       previewHeaderStructure: null, // 新增：多级列头结构
+      mergeStatistics: null, // 新增：合并统计信息
       mergeResult: null,
       isGeneratingPreview: false,
       isMerging: false,
@@ -377,6 +384,7 @@ export default {
       this.previewData = null
       this.previewColumns = []
       this.previewHeaderStructure = null
+      this.mergeStatistics = null
       this.mergeResult = null
     },
 
@@ -391,11 +399,13 @@ export default {
         this.previewData = result.data
         this.previewColumns = result.columns
         this.previewHeaderStructure = result.headerStructure
+        this.mergeStatistics = result.statistics
 
         console.log('预览数据设置:', {
           dataLength: this.previewData?.length,
           columnsLength: this.previewColumns?.length,
-          headerStructure: this.previewHeaderStructure
+          headerStructure: this.previewHeaderStructure,
+          statistics: this.mergeStatistics
         })
       } catch (error) {
         this.errorMessage = `预览生成失败: ${error.message}`
@@ -463,65 +473,97 @@ export default {
           if (!secondaryMap.has(key)) {
             secondaryMap.set(key, [])
           }
-          secondaryMap.get(key).push(row)
+          secondaryMap.get(key).push({ row: row, index: i })
         }
       }
 
+      console.log('次要文件映射调试:', {
+        secondaryMapSize: secondaryMap.size,
+        secondaryMapKeys: Array.from(secondaryMap.keys()),
+        totalSecondaryRows: secondaryData.length - 1
+      })
+
       const mergedData = [mergedHeaders]
       const processedSecondaryKeys = new Set()
+      let matchCount = 0
+      let noMatchCount = 0
 
       // 处理主文件数据
       for (let i = 1; i < primaryData.length; i++) {
         const primaryRow = primaryData[i]
         const primaryKeyValue = primaryRow[primaryColumnIndex]
 
+        console.log(`处理主文件第${i}行, 匹配值: ${primaryKeyValue}`)
+
         if (primaryKeyValue === undefined || primaryKeyValue === null || primaryKeyValue === '') {
           if (this.selectedJoinType === 'left' || this.selectedJoinType === 'outer') {
             mergedData.push(this.createMergedRow(primaryRow, null, mergedHeaders, primaryHeaders, secondaryHeaders))
+            noMatchCount++
           }
           continue
         }
 
         const normalizedKey = this.normalizeMatchValue(primaryKeyValue)
-        const matchingSecondaryRows = this.findMatches(normalizedKey, secondaryMap)
+        const matchingSecondaryItems = this.findMatches(normalizedKey, secondaryMap)
 
-        if (matchingSecondaryRows.length > 0) {
+        console.log(`匹配到${matchingSecondaryItems.length}条次要文件数据`)
+
+        if (matchingSecondaryItems.length > 0) {
           // 有匹配的情况
-          matchingSecondaryRows.forEach(secondaryRow => {
-            mergedData.push(this.createMergedRow(primaryRow, secondaryRow, mergedHeaders, primaryHeaders, secondaryHeaders))
+          matchingSecondaryItems.forEach(item => {
+            mergedData.push(this.createMergedRow(primaryRow, item.row, mergedHeaders, primaryHeaders, secondaryHeaders))
+            matchCount++
           })
           processedSecondaryKeys.add(normalizedKey)
         } else {
           // 无匹配的情况
           if (this.selectedJoinType === 'left' || this.selectedJoinType === 'outer') {
             mergedData.push(this.createMergedRow(primaryRow, null, mergedHeaders, primaryHeaders, secondaryHeaders))
+            noMatchCount++
           }
         }
       }
 
       // 处理右连接和外连接中未匹配的次要文件数据
+      let unprocessedSecondaryCount = 0
       if (this.selectedJoinType === 'right' || this.selectedJoinType === 'outer') {
-        for (const [key, secondaryRows] of secondaryMap) {
+        for (const [key, secondaryItems] of secondaryMap) {
           if (!processedSecondaryKeys.has(key)) {
-            secondaryRows.forEach(secondaryRow => {
-              mergedData.push(this.createMergedRow(null, secondaryRow, mergedHeaders, primaryHeaders, secondaryHeaders))
+            secondaryItems.forEach(item => {
+              mergedData.push(this.createMergedRow(null, item.row, mergedHeaders, primaryHeaders, secondaryHeaders))
+              unprocessedSecondaryCount++
             })
           }
         }
       }
 
       console.log('合并结果调试:', {
+        joinType: this.selectedJoinType,
+        primaryRows: primaryData.length - 1,
+        secondaryRows: secondaryData.length - 1,
+        matchedRows: matchCount,
+        noMatchRows: noMatchCount,
+        unprocessedSecondaryRows: unprocessedSecondaryCount,
+        totalResultRows: mergedData.length - 1,
+        expectedRows: this.calculateExpectedRows(primaryData.length - 1, secondaryData.length - 1, matchCount),
         headers: mergedHeaders,
         headerStructure: headerStructure,
-        dataCount: mergedData.length,
-        firstDataRow: mergedData[1],
         isPreview: isPreview
       })
 
       return {
         data: isPreview ? mergedData.slice(0, 11) : mergedData,
         columns: mergedHeaders,
-        headerStructure: headerStructure
+        headerStructure: headerStructure,
+        statistics: {
+          joinType: this.selectedJoinType,
+          primaryRows: primaryData.length - 1,
+          secondaryRows: secondaryData.length - 1,
+          matchedRows: matchCount,
+          noMatchRows: noMatchCount,
+          unprocessedSecondaryRows: unprocessedSecondaryCount,
+          totalResultRows: mergedData.length - 1
+        }
       }
     },
 
@@ -533,10 +575,25 @@ export default {
       return String(value).trim().toLowerCase()
     },
 
+    calculateExpectedRows(primaryCount, secondaryCount, actualMatches) {
+      switch (this.selectedJoinType) {
+        case 'inner':
+          return actualMatches
+        case 'left':
+          return Math.max(primaryCount, actualMatches)
+        case 'right':
+          return Math.max(secondaryCount, actualMatches)
+        case 'outer':
+          return primaryCount + secondaryCount - actualMatches
+        default:
+          return '未知'
+      }
+    },
+
     findMatches(normalizedKey, secondaryMap) {
       const matches = []
 
-      for (const [mapKey, rows] of secondaryMap) {
+      for (const [mapKey, items] of secondaryMap) {
         let isMatch = false
 
         switch (this.matchType) {
@@ -555,7 +612,7 @@ export default {
         }
 
         if (isMatch) {
-          matches.push(...rows)
+          matches.push(...items)
         }
       }
 
@@ -1092,6 +1149,23 @@ export default {
   align-items: center;
   gap: 15px;
   margin-bottom: 15px;
+  flex-wrap: wrap;
+}
+
+.merge-statistics {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+
+.stat-item {
+  background: #e8f4fd;
+  color: #2c3e50;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid #bde0ff;
+  font-weight: 500;
 }
 
 .preview-btn {
