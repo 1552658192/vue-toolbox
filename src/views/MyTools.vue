@@ -162,6 +162,9 @@
               <button @click="selectTool(tool)" class="action-btn primary">
                 启动
               </button>
+              <button @click.stop="shareTool(tool)" class="action-btn share" title="分享工具">
+                <span>📤</span>
+              </button>
             </div>
           </div>
         </div>
@@ -259,6 +262,53 @@ export default {
       return categories[category] || category
     }
 
+    const shareTool = async (tool) => {
+      const shareUrl = `${window.location.origin}/share/${tool.id}`
+
+      try {
+        await navigator.clipboard.writeText(shareUrl)
+
+        // 简单的成功提示
+        const btn = event.target.closest('button')
+        const originalContent = btn.innerHTML
+        btn.innerHTML = '<span>✅</span>'
+        btn.style.background = '#52c41a'
+        btn.style.color = '#fff'
+
+        setTimeout(() => {
+          btn.innerHTML = originalContent
+          btn.style.background = ''
+          btn.style.color = ''
+        }, 2000)
+      } catch (err) {
+        console.error('复制分享链接失败:', err)
+
+        // 降级方案
+        try {
+          const input = document.createElement('input')
+          input.value = shareUrl
+          document.body.appendChild(input)
+          input.select()
+          document.execCommand('copy')
+          document.body.removeChild(input)
+
+          const btn = event.target.closest('button')
+          const originalContent = btn.innerHTML
+          btn.innerHTML = '<span>✅</span>'
+          btn.style.background = '#52c41a'
+          btn.style.color = '#fff'
+
+          setTimeout(() => {
+            btn.innerHTML = originalContent
+            btn.style.background = ''
+            btn.style.color = ''
+          }, 2000)
+        } catch (fallbackErr) {
+          alert(`分享链接：${shareUrl}`)
+        }
+      }
+    }
+
     // 键盘快捷键
     const handleKeydown = (e) => {
       if (e.key === 'Escape' && selectedTool.value) {
@@ -309,7 +359,8 @@ export default {
       selectTool,
       closeModal,
       uninstallTool,
-      getCategoryName
+      getCategoryName,
+      shareTool
     }
   }
 }
@@ -666,6 +717,8 @@ export default {
 .tool-actions {
   border-top: 1px solid #f0f0f0;
   padding-top: 12px;
+  display: flex;
+  gap: 8px;
 }
 
 .action-btn {
@@ -676,16 +729,36 @@ export default {
   font-size: 13px;
   cursor: pointer;
   transition: all 0.3s;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
 
 .action-btn.primary {
   background: #1890ff;
   color: #fff;
   border-color: #1890ff;
+  flex: 2;
 }
 
 .action-btn.primary:hover {
   background: #40a9ff;
+}
+
+.action-btn.share {
+  background: #fff;
+  color: #8c8c8c;
+  border-color: #d9d9d9;
+  min-width: 36px;
+  padding: 6px 8px;
+}
+
+.action-btn.share:hover {
+  color: #1890ff;
+  border-color: #40a9ff;
+  background: #f6ffed;
 }
 
 /* 卡片式布局 */

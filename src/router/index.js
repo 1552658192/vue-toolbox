@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import MyTools from '../views/MyTools.vue'
 import ToolStore from '../views/ToolStore.vue'
+import SharedTool from '../views/SharedTool.vue'
 
 const routes = [
   {
@@ -11,9 +12,15 @@ const routes = [
   },
   {
     path: '/store',
-    name: 'ToolStore', 
+    name: 'ToolStore',
     component: ToolStore,
     meta: { title: '工具商店' }
+  },
+  {
+    path: '/share/:toolId',
+    name: 'SharedTool',
+    component: SharedTool,
+    meta: { title: '分享工具' }
   },
   {
     // 重定向旧路径到新的工具台
