@@ -31,6 +31,19 @@
         </div>
       </div>
 
+      <!-- 上传进度条 -->
+      <div v-if="uploadProgress.length > 0" class="upload-progress-container">
+        <div v-for="progress in uploadProgress" :key="progress.fileName" class="progress-item">
+          <div class="progress-info">
+            <span class="progress-filename">{{ progress.fileName }}</span>
+            <span class="progress-percent">{{ progress.percent }}%</span>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-fill" :style="{ width: progress.percent + '%' }"></div>
+          </div>
+        </div>
+      </div>
+
       <div v-if="uploadedFiles.length > 0" class="file-list">
         <h4>已上传文件 ({{ uploadedFiles.length }})</h4>
         <div v-for="(file, index) in uploadedFiles" :key="index" class="file-item">
@@ -333,6 +346,7 @@ export default {
       fileColumns: [],
       primaryFileIndex: null,
       secondaryFileIndex: null,
+      uploadProgress: [], // 上传进度跟踪
 
       // 新的分离式架构
       filterConditions: [
@@ -668,35 +682,246 @@ export default {
 
     async readExcelFile(file) {
       return new Promise((resolve, reject) => {
+        const isLargeFile = file.size > 1024 * 1024 * 20 // 20MB以上算大文件
+
         const reader = new FileReader()
-        reader.onload = (e) => {
+
+        if (isLargeFile) {
+          // 大文件显示进度条,从1%开始(避免0%看起来没反应)
+          this.showProgress(file.name, 1)
+        }
+
+        // 模拟实时进度：即使没有onprogress事件，也要平滑推进
+        let simulatedProgress = 1
+        let progressInterval = null
+
+        if (isLargeFile) {
+          // 启动模拟进度定时器，每100ms增加一点
+          progressInterval = setInterval(() => {
+            if (simulatedProgress < 60) {
+              // 前60%使用模拟进度缓慢增长
+              simulatedProgress += Math.random() * 2 // 每次随机增加0-2%
+              this.updateProgress(file.name, Math.min(Math.floor(simulatedProgress), 60))
+            }
+          }, 100)
+        }
+
+        // FileReader progress事件（真实进度）
+        let lastProgressUpdate = 0
+        reader.onprogress = (e) => {
+          if (e.lengthComputable && isLargeFile) {
+            const now = Date.now()
+            // 节流更新,避免过于频繁
+            if (now - lastProgressUpdate > 50) { // 减少节流时间到50ms，更流畅
+              const realProgress = Math.round((e.loaded / e.total) * 70) // 文件读取占70%
+              // 使用真实进度覆盖模拟进度
+              if (realProgress > simulatedProgress) {
+                simulatedProgress = realProgress
+                this.updateProgress(file.name, Math.min(realProgress, 70))
+              }
+              lastProgressUpdate = now
+            }
+          }
+        }
+
+        reader.onload = async (e) => {
           try {
-            const data = new Uint8Array(e.target.result)
-            const workbook = XLSX.read(data, { type: 'array' })
-            const sheets = workbook.SheetNames
-            const fileData = {
-              name: file.name,
-              size: file.size,
-              sheets: sheets,
-              selectedSheet: sheets[0],
-              workbook: workbook,
-              data: {}
+            // 清除模拟进度定时器
+            if (progressInterval) {
+              clearInterval(progressInterval)
             }
 
-            // 读取所有工作表数据
-            sheets.forEach(sheetName => {
-              const worksheet = workbook.Sheets[sheetName]
-              const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 })
-              fileData.data[sheetName] = jsonData
-            })
+            if (isLargeFile) {
+              // 文件读取完成,快速推进到70%
+              await this.smoothProgress(file.name, simulatedProgress, 70, 200)
 
-            resolve(fileData)
+              // 开始解析,推进到85%
+              await this.smoothProgress(file.name, 70, 85, 300)
+            }
+
+            const data = new Uint8Array(e.target.result)
+
+            // 使用 requestIdleCallback 在空闲时解析,避免阻塞UI
+            if (window.requestIdleCallback && isLargeFile) {
+              window.requestIdleCallback(() => {
+                this.parseExcelData(data, file, resolve, reject, isLargeFile)
+              }, { timeout: 2000 })
+            } else {
+              // 使用 setTimeout 让出主线程
+              setTimeout(() => {
+                this.parseExcelData(data, file, resolve, reject, isLargeFile)
+              }, 0)
+            }
           } catch (error) {
+            if (progressInterval) {
+              clearInterval(progressInterval)
+            }
+            this.hideProgress(file.name)
             reject(error)
           }
         }
-        reader.onerror = () => reject(new Error('文件读取失败'))
+
+        reader.onerror = () => {
+          if (progressInterval) {
+            clearInterval(progressInterval)
+          }
+          this.hideProgress(file.name)
+          reject(new Error('文件读取失败'))
+        }
+
         reader.readAsArrayBuffer(file)
+      })
+    },
+
+    async parseExcelData(data, file, resolve, reject, isLargeFile) {
+      try {
+        const fileName = file.name
+
+        if (isLargeFile) {
+          // 解析阶段: 85% -> 95%
+          await this.smoothProgress(fileName, 85, 95, 500)
+        }
+
+        // 优化XLSX读取选项
+        const workbook = XLSX.read(data, {
+          type: 'array',
+          cellDates: false,
+          cellFormula: false,
+          cellStyles: false,
+          sheetStubs: false // 不读取空单元格
+        })
+
+        const sheets = workbook.SheetNames
+        const fileData = {
+          name: file.name,
+          size: file.size,
+          sheets: sheets,
+          selectedSheet: sheets[0],
+          workbook: workbook,
+          data: {},
+          isLazyLoad: file.size > 1024 * 1024 * 10 // 10MB以上延迟加载
+        }
+
+        if (fileData.isLazyLoad) {
+          // 大文件只读取第一个工作表
+          const firstSheet = sheets[0]
+          const worksheet = workbook.Sheets[firstSheet]
+          const jsonData = XLSX.utils.sheet_to_json(worksheet, {
+            header: 1,
+            defval: '', // 空单元格填充空字符串
+            blankrows: false // 跳过空行
+          })
+          fileData.data[firstSheet] = jsonData
+
+          if (isLargeFile) {
+            // 完成: 95% -> 100%
+            await this.smoothProgress(fileName, 95, 100, 300)
+            setTimeout(() => {
+              this.hideProgress(fileName)
+            }, 500) // 让用户看到100%
+          }
+          console.log(`✅ 大文件延迟加载模式: ${file.name}, 仅读取 ${firstSheet}`)
+        } else {
+          // 小文件读取所有工作表
+          sheets.forEach(sheetName => {
+            const worksheet = workbook.Sheets[sheetName]
+            const jsonData = XLSX.utils.sheet_to_json(worksheet, {
+              header: 1,
+              defval: '',
+              blankrows: false
+            })
+            fileData.data[sheetName] = jsonData
+          })
+
+          if (isLargeFile) {
+            await this.smoothProgress(fileName, 95, 100, 200)
+            setTimeout(() => {
+              this.hideProgress(fileName)
+            }, 500)
+          }
+        }
+
+        resolve(fileData)
+      } catch (error) {
+        this.hideProgress(file.name)
+        reject(error)
+      }
+    },
+
+    // 延迟加载指定工作表
+    async loadSheetData(file, sheetName) {
+      if (file.data[sheetName]) {
+        return // 已经加载过了
+      }
+
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          const worksheet = file.workbook.Sheets[sheetName]
+          const jsonData = XLSX.utils.sheet_to_json(worksheet, {
+            header: 1,
+            defval: '',
+            blankrows: false
+          })
+          file.data[sheetName] = jsonData
+          console.log(`✅ 延迟加载工作表: ${sheetName}`)
+          resolve()
+        }, 0)
+      })
+    },
+
+    showProgress(fileName, percent) {
+      const progressInfo = {
+        fileName: fileName,
+        percent: percent
+      }
+
+      // 将进度信息添加到数组
+      const index = this.uploadProgress.findIndex(p => p.fileName === fileName)
+      if (index >= 0) {
+        this.uploadProgress[index] = progressInfo
+      } else {
+        this.uploadProgress.push(progressInfo)
+      }
+    },
+
+    updateProgress(fileName, percent) {
+      const index = this.uploadProgress.findIndex(p => p.fileName === fileName)
+      if (index >= 0) {
+        this.uploadProgress[index].percent = Math.min(Math.round(percent), 100)
+      }
+    },
+
+    hideProgress(fileName) {
+      const index = this.uploadProgress.findIndex(p => p.fileName === fileName)
+      if (index >= 0) {
+        this.uploadProgress.splice(index, 1)
+      }
+    },
+
+    // 平滑过渡进度条 - 从start到end在duration毫秒内完成
+    smoothProgress(fileName, start, end, duration) {
+      return new Promise((resolve) => {
+        const startTime = Date.now()
+        const diff = end - start
+
+        const animate = () => {
+          const elapsed = Date.now() - startTime
+          const progress = Math.min(elapsed / duration, 1) // 0-1
+
+          // 使用缓动函数 easeOutQuad 让进度更自然
+          const easeProgress = 1 - Math.pow(1 - progress, 2)
+          const currentPercent = start + diff * easeProgress
+
+          this.updateProgress(fileName, currentPercent)
+
+          if (progress < 1) {
+            requestAnimationFrame(animate)
+          } else {
+            resolve()
+          }
+        }
+
+        requestAnimationFrame(animate)
       })
     },
 
@@ -1546,6 +1771,18 @@ export default {
         this.updateFileColumns()
       },
       deep: true
+    },
+    // 监听工作表切换,延迟加载
+    'uploadedFiles'(newFiles, oldFiles) {
+      newFiles.forEach((file, index) => {
+        const oldFile = oldFiles[index]
+        if (oldFile && file.selectedSheet !== oldFile.selectedSheet && file.isLazyLoad) {
+          // 工作表切换了,且是大文件
+          this.loadSheetData(file, file.selectedSheet).then(() => {
+            this.updateFileColumns()
+          })
+        }
+      })
     }
   }
 }
@@ -1621,6 +1858,128 @@ export default {
 .upload-hint {
   font-size: 12px;
   color: #999;
+}
+
+.upload-progress-container {
+  margin-top: 20px;
+  padding: 20px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 12px;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.2);
+  animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.progress-item {
+  margin-bottom: 20px;
+  background: rgba(255, 255, 255, 0.95);
+  padding: 15px;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.progress-item:last-child {
+  margin-bottom: 0;
+}
+
+.progress-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.progress-filename {
+  font-size: 14px;
+  color: #2c3e50;
+  font-weight: 600;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress-percent {
+  font-size: 16px;
+  color: #667eea;
+  font-weight: 700;
+  min-width: 45px;
+  text-align: right;
+  font-family: 'Courier New', monospace;
+}
+
+.progress-bar {
+  height: 12px;
+  background: #e9ecef;
+  border-radius: 20px;
+  overflow: hidden;
+  position: relative;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+  border-radius: 20px;
+  position: relative;
+  overflow: hidden;
+  transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 0 10px rgba(102, 126, 234, 0.5);
+}
+
+.progress-fill::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.4),
+    transparent
+  );
+  animation: shimmer 1.2s infinite;
+}
+
+.progress-fill::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 50%;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.3),
+    transparent
+  );
+  border-radius: 20px 20px 0 0;
+}
+
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
 }
 
 .file-list {
