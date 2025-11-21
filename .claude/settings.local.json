@@ -14,7 +14,10 @@
       "Bash(start:*)",
       "Bash(rm:*)",
       "Bash(find:*)",
-      "Bash(npm run build:*)"
+      "Bash(npm run build:*)",
+      "Bash(git -C \"G:\\临时\\tools\\tools2\\tools\" log --all --oneline)",
+      "Bash(git -C \"G:\\临时\\tools\\tools2\\tools\" log --pretty=format:\"%h %s\" -5)",
+      "Bash(npm uninstall:*)"
     ],
     "deny": [],
     "ask": []

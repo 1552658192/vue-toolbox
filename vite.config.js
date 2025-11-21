@@ -22,10 +22,24 @@ export default defineConfig({
     }
   },
   optimizeDeps: {
-    include: ['monaco-editor'],
-    exclude: ['core-js']
+    include: ['monaco-editor', 'iconv-lite', 'buffer', 'string_decoder', 'stream-browserify'],
+    exclude: ['core-js'],
+    esbuildOptions: {
+      define: {
+        global: 'globalThis'
+      }
+    }
   },
   define: {
-    global: 'globalThis'
+    global: 'globalThis',
+    'process.env': {},
+    'process.version': '"v18.0.0"'
+  },
+  resolve: {
+    alias: {
+      buffer: 'buffer',
+      stream: 'stream-browserify',
+      string_decoder: 'string_decoder'
+    }
   }
 })
