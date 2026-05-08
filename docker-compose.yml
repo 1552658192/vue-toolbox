@@ -1,0 +1,14 @@
+services:
+  web:
+    build: .
+    container_name: toolkit-vue
+    restart: unless-stopped
+    # 不对外暴露端口，按需手动取消注释
+    # ports:
+    #   - "3000:3000"
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
