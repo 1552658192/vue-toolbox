@@ -2,6 +2,7 @@
   "name": "toolkit-vue",
   "private": true,
   "version": "1.0.0",
+  "description": "A pluggable, client-side toolbox built with Vue 3 — 19 everyday utilities in a tool-store model.",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -48,22 +49,24 @@
   },
   "keywords": [
     "vue",
+    "vue3",
+    "toolbox",
     "toolkit",
     "tools",
     "utilities",
     "calculator",
     "converter"
   ],
-  "author": "ToolKit Team",
+  "author": "XiaoMing Zheng (https://github.com/1552658192)",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-username/toolkit-vue.git"
+    "url": "https://github.com/1552658192/vue-toolbox.git"
   },
   "bugs": {
-    "url": "https://github.com/your-username/toolkit-vue/issues"
+    "url": "https://github.com/1552658192/vue-toolbox/issues"
   },
-  "homepage": "https://github.com/your-username/toolkit-vue#readme",
+  "homepage": "https://github.com/1552658192/vue-toolbox#readme",
   "engines": {
     "node": ">=16.0.0",
     "npm": ">=7.0.0"

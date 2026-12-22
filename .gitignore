@@ -1,6 +1,38 @@
-﻿################################################################################
-# 此 .gitignore 文件已由 Microsoft(R) Visual Studio 自动创建。
-################################################################################
+# Dependencies
+node_modules
 
-/node_modules
-/.vs
+# Build output
+dist
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor / IDE
+.vs
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sw?
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local assistant / editor settings
+.claude
+
+# Backup files
+*.bak
